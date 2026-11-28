@@ -587,5 +587,8 @@
   "license.exit": "Exit",
   "setup.welcome": "Welcome",
   "setup.type.welcomeHint": "Choose the first source of your catalog and enjoy watching!",
-  "detail.epgDay": "Schedule {date}"
+  "detail.epgDay": "Schedule {date}",
+  "detail.episodesFailed": "The episodes could not be loaded: the provider did not answer.",
+  "detail.retry": "Retry",
+  "detail.episodesLoading": "Loading seasons and episodes…"
 }

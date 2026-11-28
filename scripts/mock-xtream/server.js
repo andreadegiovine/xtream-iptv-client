@@ -42,6 +42,7 @@ if (args['epg-per-channel']) catalog.live.forEach((c) => {
 console.log(`catalog: ${catalog.vod.length} movies, ${catalog.series.length} series, ${catalog.live.length} channels (${Date.now() - t0} ms)`);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let failSeries = Number(args['fail-series'] || 0);
 let expDays = Number(args['exp-days'] || 365); // the subscription's end: days from now (--exp-days, /__expire?days=)
 
 async function send(req, res, status, body, type, { latency = LATENCY, cacheable = false } = {}) {
@@ -219,6 +220,12 @@ const server = http.createServer(async (req, res) => {
   const q = url.searchParams;
   try {
     // The subscription's end as the server tells it (tests of the expiry notice): /__expire?days=3, then ?days=365 (renewed).
+    if (url.pathname === '/__fail-series') {
+      failSeries = Number(url.searchParams.get('n')) || 0;
+      res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' });
+      res.end(`series details fail ${failSeries} times`);
+      return;
+    }
     if (url.pathname === '/__expire') {
       expDays = Number(url.searchParams.get('days')) || 365;
       res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' });
@@ -248,7 +255,16 @@ const server = http.createServer(async (req, res) => {
         case 'get_series': body = memo(`${action}:${cat}`, () => json(streams(catalog.series, cat))); break;
         case 'get_live_streams': body = memo(`${action}:${cat}`, () => json(streams(catalog.live, cat))); break;
         case 'get_vod_info': body = json(vodInfo(Number(q.get('vod_id')))); break;
-        case 'get_series_info': body = json(seriesInfo(Number(q.get('series_id')))); break;
+        case 'get_series_info':
+          // --fail-series N: the first N requests fail (500), as a provider that does not answer (tests of the details' retries).
+          if (failSeries > 0) {
+            failSeries -= 1;
+            res.writeHead(500, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' });
+            res.end('busy');
+            return;
+          }
+          body = json(seriesInfo(Number(q.get('series_id'))));
+          break;
         case 'get_short_epg': body = json(shortEpg(q.get('stream_id'))); break;
         default: body = json({});
       }

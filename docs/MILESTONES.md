@@ -1380,3 +1380,11 @@ Measured with the new `npm run bench` (`scripts/mock-xtream/bench.js`, see MOCK-
 - Mock server: `--exp-days N` and `/__expire?days=N` (the end the server tells).
 - Browser check (mock): 3 days left, the notice at the start; renewed on the server, back in the app the notice goes by itself. Not verified on the TV.
 
+### Patch 234 — Title page: details asked again, "Rating" under categories and genres
+- A series opened from a category showed its seasons and episodes in the subtitle (TMDB) but "No episodes available." below: the provider's details had failed (a slow provider, a TV busy with its downloads) and the failure was shown as a series without episodes, with nothing asking again until the page was opened again.
+- The details are asked up to three times (2.5 s, then 5 s apart; each request already retried once). Still no answer: "The episodes could not be loaded: the provider did not answer." with a Retry button (focusable), never "No episodes available" (that one only when the provider answered without episodes).
+- The "Rating" line moves under the categories and the genres (before the director), on screen and for the focus.
+- Mock server: `--fail-series N` and `/__fail-series?n=N` (the series details fail N times).
+- Browser check (mock): the details failing, the message and Retry; Retry once the provider answers: the episodes. Not verified on the TV.
+- While the details are asked (with their retries, and after Retry): "Recupero stagioni ed episodi in corso..." / "Loading seasons and episodes…" where the episodes go (browser check: shown while the provider does not answer).
+

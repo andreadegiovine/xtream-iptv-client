@@ -587,5 +587,8 @@
   "license.exit": "Esci",
   "setup.welcome": "Benvenuto/a",
   "setup.type.welcomeHint": "Scegli la prima fonte del catalogo e buona visione!",
-  "detail.epgDay": "Programmazione {date}"
+  "detail.epgDay": "Programmazione {date}",
+  "detail.episodesFailed": "Impossibile caricare gli episodi: il provider non ha risposto.",
+  "detail.retry": "Riprova",
+  "detail.episodesLoading": "Recupero stagioni ed episodi in corso..."
 }

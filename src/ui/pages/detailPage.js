@@ -14,6 +14,7 @@ import { formatClockTime } from '../../core/clock.js';
 import { formatDate } from '../../core/format.js';
 import { t, i18n } from '../../i18n/index.js';
 import { icon } from '../icons.js';
+import { createButton } from '../atoms/button.js';
 import { FocusZone } from '../focus/FocusManager.js';
 import { ListModel } from '../focus/models.js';
 import { ensureVisible } from '../scroll.js';
@@ -41,6 +42,7 @@ export function createDetailPage(ctx, params) {
   let entry = null;
   let providerId = null;
   let info = null; // provider details (plot, cast, seasons...)
+  let detailsLoading = false; // the provider's details are being asked (a series: "Loading seasons and episodes…")
   let meta = null; // TMDB (localized text, rating, credits)
   let categoryItems = []; // [{ id, name }]
   let collectionItems = []; // collections that hold this title: [{ id, name }]
@@ -93,7 +95,7 @@ export function createDetailPage(ctx, params) {
     { class: 'page detail loading' },
     backdropEl,
     poster,
-    h('div', { class: 'detail-body' }, titleEl, metaEl, versionEl, actionsEl, plotEl, ratingEl, collectionsEl, categoriesEl, tagsEl, directorEl, companiesEl, epgEl, episodesEl, castEl, relatedEl),
+    h('div', { class: 'detail-body' }, titleEl, metaEl, versionEl, actionsEl, plotEl, collectionsEl, categoriesEl, tagsEl, ratingEl, directorEl, companiesEl, epgEl, episodesEl, castEl, relatedEl),
   );
 
   const data = () => ({
@@ -349,7 +351,6 @@ export function createDetailPage(ctx, params) {
   }
 
   function renderCategories(next) {
-    renderRating(next); // first of the chips
     renderChips(collectionsEl, 'detailCollections', collectionItems, 'collection', next, t('nav.collections'), (item) => ctx.router.push('collection', { id: item.id, section: params.section || 'collections' }));
     // The categories of each provider that has the title: "Categories <provider>" with several active, one line each.
     clear(categoriesEl);
@@ -366,12 +367,13 @@ export function createDetailPage(ctx, params) {
       renderChips(line, slot ? `detailCategories${slot}` : 'detailCategories', bySlot.get(slot), 'category', next, label);
     });
     renderChips(tagsEl, 'detailGenres', entry.type === 'live' ? [] : genreItems(), 'genre', next, t('detail.genres'));
+    renderRating(next); // under the categories and the genres
     renderDirectors(next);
     renderCompanies(next);
   }
 
   /**
-   * The age rating (TMDB, the country of the language of the app), before the director. Clickable when its age is known: the sidebar page
+   * The age rating (TMDB, the country of the language of the app), under the categories and the genres, before the director. Clickable when its age is known: the sidebar page
    * of the type, with the focus on that rating of its "Rating" group and its grid.
    */
   function renderRating(next) {
@@ -436,7 +438,33 @@ export function createDetailPage(ctx, params) {
 
   function renderEpisodes(next, episodes) {
     clear(episodesEl);
+    // While the provider's details are asked (with their retries): said so.
+    if (entry.type === 'series' && detailsLoading) {
+      episodesEl.appendChild(createHint({ text: t('detail.episodesLoading') }));
+      return;
+    }
     if (entry.type !== 'series' || !info) return;
+    if (!episodes.length && info.failed) {
+      // The provider did not answer: said so, with Retry (not "no episodes").
+      const retry = createButton({ label: t('detail.retry'), icon: 'refresh', variant: 'primary' });
+      episodesEl.appendChild(createHint({ text: t('detail.episodesFailed') }));
+      episodesEl.appendChild(h('div', { class: 'detail-retry' }, retry));
+      next.push({
+        id: 'detailRetry',
+        zone: new FocusZone({
+          id: 'detailRetry',
+          nodes: () => [retry],
+          model: new ListModel({ orientation: 'horizontal', getCount: () => 1 }),
+          onFocus: () => {
+            retry.classList.add('focused');
+            ensureVisible(retry);
+          },
+          onBlur: () => retry.classList.remove('focused'),
+          onActivate: () => retryDetails(),
+        }),
+      });
+      return;
+    }
     if (!episodes.length) {
       episodesEl.appendChild(createHint({ text: t('detail.noEpisodes') }));
       return;
@@ -710,6 +738,39 @@ export function createDetailPage(ctx, params) {
     probe.src = url;
   }
 
+  /**
+   * The provider's details of the title, asked again twice when the provider does not answer (a slow provider, a TV busy downloading):
+   * a failure is never shown as "no episodes".
+   */
+  async function fetchDetails() {
+    const ask = () => (entry.type === 'series' ? ctx.details.series(entry.defaultId) : entry.type === 'movie' ? ctx.details.vod(entry.defaultId) : Promise.resolve({}));
+    let lastError = null;
+    for (let attempt = 0; attempt < 3 && !destroyed; attempt += 1) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, attempt * 2500));
+      try {
+        return await ask();
+      } catch (err) {
+        lastError = err;
+        log.warn(`Details attempt ${attempt + 1} failed`, err && err.message);
+      }
+    }
+    throw lastError || new Error('details not loaded');
+  }
+
+  /** Retry on the page: the details asked again, the episodes shown once they arrive. */
+  async function retryDetails() {
+    detailsLoading = true;
+    build();
+    try {
+      info = { ...(await fetchDetails()) };
+    } catch {
+      info = { ...(info || {}), failed: true };
+      ctx.notices.error(t('detail.episodesFailed'), { key: 'details' });
+    }
+    detailsLoading = false;
+    if (!destroyed) build();
+  }
+
   async function load() {
     const current = await ctx.active.get();
     if (!current || destroyed) return;
@@ -720,7 +781,8 @@ export function createDetailPage(ctx, params) {
     if (!entry || destroyed) return;
     selectedMember = entry.members.find((m) => m.id === entry.defaultId) || entry.members[0];
     // The provider's details start downloading at once; the local reads run side by side (they used to wait for each other).
-    const detailsJob = entry.type === 'series' ? ctx.details.series(entry.defaultId) : entry.type === 'movie' ? ctx.details.vod(entry.defaultId) : Promise.resolve({});
+    detailsLoading = entry.type === 'series';
+    const detailsJob = fetchDetails();
     detailsJob.catch(() => undefined); // handled below, where it is awaited
     const isLive = entry.type === 'live';
     const [categories, isFavorite, collectionList, settingsNow, manual, networks] = await Promise.all([
@@ -755,8 +817,9 @@ export function createDetailPage(ctx, params) {
       if (db && (entry.type === 'movie' || entry.type === 'series')) writePeople(db, entry, info).catch(() => undefined);
     } catch (err) {
       log.warn('Details failed', err && err.message);
-      info = info || {};
+      info = { ...(info || {}), failed: true }; // not "no episodes": the provider did not answer (Retry asks again)
     }
+    detailsLoading = false;
     if (destroyed) return;
     el.classList.remove('loading');
     if (isEmptySeries(entry, info)) {
