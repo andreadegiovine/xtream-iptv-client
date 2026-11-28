@@ -42,6 +42,7 @@ if (args['epg-per-channel']) catalog.live.forEach((c) => {
 console.log(`catalog: ${catalog.vod.length} movies, ${catalog.series.length} series, ${catalog.live.length} channels (${Date.now() - t0} ms)`);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let expDays = Number(args['exp-days'] || 365); // the subscription's end: days from now (--exp-days, /__expire?days=)
 
 async function send(req, res, status, body, type, { latency = LATENCY, cacheable = false } = {}) {
   if (latency) await sleep(latency);
@@ -217,6 +218,13 @@ const server = http.createServer(async (req, res) => {
   }
   const q = url.searchParams;
   try {
+    // The subscription's end as the server tells it (tests of the expiry notice): /__expire?days=3, then ?days=365 (renewed).
+    if (url.pathname === '/__expire') {
+      expDays = Number(url.searchParams.get('days')) || 365;
+      res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' });
+      res.end(`exp in ${expDays} days`);
+      return;
+    }
     if (url.pathname === '/__stats') {
       if (req.method === 'POST') {
         stats.requests = {};
@@ -231,7 +239,7 @@ const server = http.createServer(async (req, res) => {
       let body;
       switch (action) {
         case 'auth':
-          body = json({ user_info: { username: 'test', auth: 1, status: 'Active', exp_date: String(Math.floor(Date.now() / 1000) + 365 * 86400), max_connections: '2', active_cons: '0', allowed_output_formats: ['m3u8', 'ts'] }, server_info: { url: 'localhost', port: String(PORT), server_protocol: 'http', timezone: 'Europe/Rome', time_now: new Date().toISOString() } });
+          body = json({ user_info: { username: 'test', auth: 1, status: 'Active', exp_date: String(Math.floor(Date.now() / 1000) + expDays * 86400), max_connections: '2', active_cons: '0', allowed_output_formats: ['m3u8', 'ts'] }, server_info: { url: 'localhost', port: String(PORT), server_protocol: 'http', timezone: 'Europe/Rome', time_now: new Date().toISOString() } });
           break;
         case 'get_vod_categories': body = memo(action, () => json(catalog.vodCats)); break;
         case 'get_series_categories': body = memo(action, () => json(catalog.seriesCats)); break;

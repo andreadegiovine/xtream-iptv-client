@@ -1374,3 +1374,9 @@ Measured with the new `npm run bench` (`scripts/mock-xtream/bench.js`, see MOCK-
 - **Catch-up player of a group:** "Versions" lists the versions whose provider keeps that programme; the one chosen plays the same programme. Live player behind live (catch-up): under the channel the programme being watched, not the one on now.
 - Browser check (mock): from the guide to a past programme, its day, Back, OK on a day, second Back; from the search (as from a grid) the focus on Play, Down on the programme on, Up on the days; a past programme of a group: Versions shown, its title on top. Not verified on the TV.
 
+### Patch 233 — Subscription notice: gone by itself once renewed
+- The notice of the provider's subscription (less than 10 days, or ended) used the end saved at the last catalog sync and stayed on screen after the user renewed, until a manual refresh.
+- At the start, when the notice is due, the provider is asked again at once (one login); renewed: the notice goes, otherwise its text follows the new end. While it is shown it is asked again every 30 minutes and when the app comes back to the front; a catalog sync that saves a new end updates it too. Closed by the user, it is not shown again in that session (only at the next start, if still due). The new end is saved (`expiresAt`) and logged.
+- Mock server: `--exp-days N` and `/__expire?days=N` (the end the server tells).
+- Browser check (mock): 3 days left, the notice at the start; renewed on the server, back in the app the notice goes by itself. Not verified on the TV.
+
