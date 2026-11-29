@@ -590,5 +590,5 @@
   "detail.epgDay": "Programmazione {date}",
   "detail.episodesFailed": "Impossibile caricare gli episodi: il provider non ha risposto.",
   "detail.retry": "Riprova",
-  "detail.episodesLoading": "Recupero stagioni ed episodi in corso..."
+  "detail.episodes": "Episodi"
 }

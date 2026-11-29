@@ -15,6 +15,7 @@ import { formatDate } from '../../core/format.js';
 import { t, i18n } from '../../i18n/index.js';
 import { icon } from '../icons.js';
 import { createButton } from '../atoms/button.js';
+import { createSkeletonCard } from '../components/card.js';
 import { FocusZone } from '../focus/FocusManager.js';
 import { ListModel } from '../focus/models.js';
 import { ensureVisible } from '../scroll.js';
@@ -42,7 +43,9 @@ export function createDetailPage(ctx, params) {
   let entry = null;
   let providerId = null;
   let info = null; // provider details (plot, cast, seasons...)
-  let detailsLoading = false; // the provider's details are being asked (a series: "Loading seasons and episodes…")
+  let detailsLoading = false; // the provider's details are being asked (a series: its episodes' skeleton)
+  let metaLoading = false; // TMDB's metadata is being asked (the cast's skeleton)
+  let relatedLoading = false; // the suggestions are being asked (their skeleton)
   let meta = null; // TMDB (localized text, rating, credits)
   let categoryItems = []; // [{ id, name }]
   let collectionItems = []; // collections that hold this title: [{ id, name }]
@@ -409,7 +412,11 @@ export function createDetailPage(ctx, params) {
   function renderCast(next) {
     clear(castEl);
     const people = castFrom(meta, info);
-    if (!people.length || entry.type === 'live') return;
+    if (entry.type === 'live') return;
+    if (!people.length) {
+      if (metaLoading || detailsLoading) skeletonRow(castEl, t('detail.cast'));
+      return;
+    }
     const carousel = createCarousel({
       id: 'detailCast',
       title: t('detail.cast'),
@@ -423,7 +430,10 @@ export function createDetailPage(ctx, params) {
 
   function renderRelated(next) {
     clear(relatedEl);
-    if (!related.length) return;
+    if (!related.length) {
+      if (relatedLoading) skeletonRow(relatedEl, t('detail.related'));
+      return;
+    }
     const carousel = createCarousel({
       id: 'detailRelated',
       title: t('detail.related'),
@@ -440,7 +450,7 @@ export function createDetailPage(ctx, params) {
     clear(episodesEl);
     // While the provider's details are asked (with their retries): said so.
     if (entry.type === 'series' && detailsLoading) {
-      episodesEl.appendChild(createHint({ text: t('detail.episodesLoading') }));
+      skeletonRow(episodesEl, t('detail.episodes'));
       return;
     }
     if (entry.type !== 'series' || !info) return;
@@ -742,8 +752,12 @@ export function createDetailPage(ctx, params) {
    * The provider's details of the title, asked again twice when the provider does not answer (a slow provider, a TV busy downloading):
    * a failure is never shown as "no episodes".
    */
-  async function fetchDetails() {
-    const ask = () => (entry.type === 'series' ? ctx.details.series(entry.defaultId) : entry.type === 'movie' ? ctx.details.vod(entry.defaultId) : Promise.resolve({}));
+  function fetchDetails() {
+    return withRetry('Details', () => (entry.type === 'series' ? ctx.details.series(entry.defaultId) : entry.type === 'movie' ? ctx.details.vod(entry.defaultId) : Promise.resolve({})));
+  }
+
+  /** A request to another site (the provider, TMDB) asked up to three times, 2.5 s then 5 s apart, while the page is open. */
+  async function withRetry(label, ask) {
     let lastError = null;
     for (let attempt = 0; attempt < 3 && !destroyed; attempt += 1) {
       if (attempt) await new Promise((resolve) => setTimeout(resolve, attempt * 2500));
@@ -751,10 +765,15 @@ export function createDetailPage(ctx, params) {
         return await ask();
       } catch (err) {
         lastError = err;
-        log.warn(`Details attempt ${attempt + 1} failed`, err && err.message);
+        log.warn(`${label} attempt ${attempt + 1} failed`, err && err.message);
       }
     }
-    throw lastError || new Error('details not loaded');
+    throw lastError || new Error(`${label} not loaded`);
+  }
+
+  /** The placeholder of a carousel that is being loaded: its title, then cards that pulse. */
+  function skeletonRow(host, title) {
+    host.appendChild(h('div', { class: 'search-skeleton detail-skeleton' }, createHeading({ text: title, className: 'carousel-title' }), h('div', { class: 'skeleton-row' }, [0, 1, 2, 3, 4, 5].map(() => createSkeletonCard()))));
   }
 
   /** Retry on the page: the details asked again, the episodes shown once they arrive. */
@@ -781,7 +800,9 @@ export function createDetailPage(ctx, params) {
     if (!entry || destroyed) return;
     selectedMember = entry.members.find((m) => m.id === entry.defaultId) || entry.members[0];
     // The provider's details start downloading at once; the local reads run side by side (they used to wait for each other).
-    detailsLoading = entry.type === 'series';
+    detailsLoading = entry.type === 'series' || entry.type === 'movie';
+    metaLoading = Boolean(ctx.meta) && entry.type !== 'live';
+    relatedLoading = Boolean(ctx.suggestions) && entry.type !== 'live';
     const detailsJob = fetchDetails();
     detailsJob.catch(() => undefined); // handled below, where it is awaited
     const isLive = entry.type === 'live';
@@ -837,24 +858,24 @@ export function createDetailPage(ctx, params) {
     build();
     if (ctx.meta) {
       try {
-        meta = await ctx.meta.forEntry(entry);
+        meta = await withRetry('Metadata', () => ctx.meta.forEntry(entry));
       } catch (err) {
         log.warn('Metadata failed', err && err.message);
       }
+      metaLoading = false;
       if (destroyed) return;
-      if (meta) {
-        fillText();
-        build();
-      }
+      fillText();
+      build();
     }
     if (ctx.suggestions && entry.type !== 'live') {
       try {
-        related = await ctx.suggestions.forEntry(entry, { tmdbId: meta && meta.tmdbId, limit: 200 });
+        related = await withRetry('Related', () => ctx.suggestions.forEntry(entry, { tmdbId: meta && meta.tmdbId, limit: 200 }));
       } catch (err) {
         log.warn('Related failed', err && err.message);
       }
+      relatedLoading = false;
       if (destroyed) return;
-      if (related.length) build();
+      build();
     }
     if (entry.type === 'live' && ctx.epg) loadEpg();
   }

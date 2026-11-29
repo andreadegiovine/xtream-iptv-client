@@ -1,6 +1,8 @@
 import { h } from '../dom.js';
 import { focusOnBar } from '../rowFocus.js';
 import { createHint } from '../atoms/hint.js';
+import { createHeading } from '../atoms/heading.js';
+import { createSkeletonCard } from '../components/card.js';
 import { createTypedRows } from '../components/typedRows.js';
 import { TOPBAR_ZONE } from '../components/topbar.js';
 
@@ -47,8 +49,10 @@ export function standardNavigation(ctx, { zone, hasLines = () => true }) {
  * `load()` resolves with { entries, status } (status: the text above the rows, '' for none); `onError(err)` gives the text shown when it
  * fails. `options` go to createTypedRows. `header`: an element above the rows; `headerZone`: its focus zone (buttons), if any.
  */
-export function createCarouselPage(ctx, { className, loadingText, load, onError = () => '', header = null, headerZone = null, ...options }) {
-  const status = createHint({ text: loadingText, className: 'search-status' });
+export function createCarouselPage(ctx, { className, loadingText, load, onError = () => '', header = null, headerZone = null, skeletonTitles = [], ...options }) {
+  // `skeletonTitles`: while loading, a placeholder row per title (its title and pulsing cards) instead of the loading text.
+  const status = createHint({ text: skeletonTitles.length ? '' : loadingText, className: 'search-status' });
+  const skeleton = h('div', { class: 'page-skeleton' }, skeletonTitles.map((title) => h('div', { class: 'search-skeleton' }, createHeading({ text: title, className: 'carousel-title' }), h('div', { class: 'skeleton-row' }, [0, 1, 2, 3, 4, 5, 6].map(() => createSkeletonCard())))));
   const rows = createTypedRows(ctx, { upZone: headerZone ? headerZone.id : TOPBAR_ZONE, ...options });
   const headerHasFocus = () => Boolean(headerZone && headerZone.model.getCount() > 0);
   let destroyed = false;
@@ -56,7 +60,7 @@ export function createCarouselPage(ctx, { className, loadingText, load, onError 
   let onBar = false;
 
   async function fill() {
-    const result = await load();
+    const result = await load().finally(() => skeleton.remove());
     if (destroyed || !result) return;
     rows.set(result.entries);
     status.textContent = result.status || '';
@@ -73,7 +77,7 @@ export function createCarouselPage(ctx, { className, loadingText, load, onError 
   }
 
   return {
-    el: h('section', { class: `page ${className}` }, header, status, rows.el),
+    el: h('section', { class: `page ${className}` }, header, status, skeleton, rows.el),
     mount() {
       if (headerZone) ctx.focus.register(headerZone);
       fill().catch((err) => {

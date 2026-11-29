@@ -2,6 +2,7 @@ import { continueWatching } from '../../services/continueWatching.js';
 import { h } from '../dom.js';
 import { createSkeletonLine } from '../atoms/skeleton.js';
 import { createHint } from '../atoms/hint.js';
+import { createHeading } from '../atoms/heading.js';
 import { t } from '../../i18n/index.js';
 import { MediaType } from '../../services/mediaType.js';
 import { focusRowAt, savedRowFocus, focusOnBar } from '../rowFocus.js';
@@ -39,6 +40,11 @@ export function createHomePage(ctx, params = {}) {
   let building = 0;
   let restored = null; // { id, index } of the card the focus was on when the page was left (a title opened from a row)
   let focusedOnce = false;
+
+  /** A row being loaded: its title and cards that pulse. */
+  function skeletonRow(title) {
+    return h('div', { class: 'search-skeleton home-skeleton' }, createHeading({ text: title, className: 'carousel-title' }), h('div', { class: 'skeleton-row' }, [0, 1, 2, 3, 4, 5, 6].map(() => createSkeletonCard())));
+  }
 
   function clearRows() {
     carousels.forEach((c) => ctx.focus.unregister(c.zone.id));
@@ -140,8 +146,12 @@ export function createHomePage(ctx, params = {}) {
 
     render(definitions);
 
-    // Suggestions come from TMDB / Trakt: they can take a while (or fail), so they never hold the other rows back.
+    // Suggestions come from TMDB / Trakt: they can take a while (or fail, and are asked again), so they never hold the other rows back;
+    // meanwhile their rows are placeholders (title and pulsing cards), gone once they arrive or when there are none.
+    const placeholders = ctx.suggestions.enabled ? [MediaType.MOVIE, MediaType.SERIES].map((type) => skeletonRow(t(`home.suggested.${type}`))) : [];
+    placeholders.forEach((node) => rowsEl.appendChild(node));
     const suggested = await ctx.suggestions.build({ limit: SUGGESTION_LIMIT }).then((result) => result.entries, () => []);
+    placeholders.forEach((node) => node.remove());
     if (!destroyed && mine === building && !suggested.length && restored) {
       // The card to go back to was in a row that did not come this time: the first card instead.
       restored = null;

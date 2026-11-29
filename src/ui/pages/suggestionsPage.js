@@ -7,6 +7,7 @@ export function createSuggestionsPage(ctx) {
   return createCarouselPage(ctx, {
     className: 'suggestions',
     loadingText: t('suggestions.loading'),
+    skeletonTitles: [t('nav.movies'), t('nav.series')], // the rows that come, while TMDB / Trakt answer (and are asked again)
     prefix: 'suggestions',
     onOpen: (entry) => ctx.openEntry(entry, { section: 'suggestions' }),
     async load() {

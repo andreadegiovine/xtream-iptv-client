@@ -24,7 +24,22 @@ export const SUGGESTION_SOURCES = ['tmdb', 'trakt'];
  * the provider catalog has the title (same tmdb id) and it has not been watched yet.
  * The source is a setting (`getSource()` → 'tmdb' | 'trakt'); when the chosen one is not usable the other is tried.
  */
-export function createSuggestionsService({ active, watch, tmdb, trakt = null, getSource = async () => 'tmdb', seedCount = 6 }) {
+export function createSuggestionsService({ active, watch, tmdb, trakt = null, getSource = async () => 'tmdb', seedCount = 6, retryDelays = [2500, 5000] }) {
+  /**
+   * A request to TMDB / Trakt asked again when it fails (up to three times, 2.5 s then 5 s apart); still failing: an empty list (the
+   * other sources and seeds still count).
+   */
+  async function retrying(ask) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await ask();
+      } catch {
+        if (attempt >= retryDelays.length) return [];
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+      }
+    }
+  }
+
   async function inCatalog(db, candidates, exclude, limit) {
     const out = [];
     for (const candidate of candidates) {
@@ -63,16 +78,15 @@ export function createSuggestionsService({ active, watch, tmdb, trakt = null, ge
       // Whatever has a watch record (finished, started or imported from Trakt) is not suggested.
       const exclude = new Set([...(await watch.seenKeys()), ...seeds.map((s) => `${s.type}:t${s.tmdbId}`)]);
       if (source === 'trakt') {
-        const entries = await inCatalog(current.db, rankCandidates(await trakt.recommendations().catch(() => [])), exclude, limit);
+        const entries = await inCatalog(current.db, rankCandidates(await retrying(() => trakt.recommendations())), exclude, limit);
         if (entries.length || !tmdb.enabled) return { entries, source: 'trakt' };
       }
-      const lists = [];
-      for (const seed of seeds) lists.push({ type: seed.type, items: await tmdb.recommendations(seed.type, seed.tmdbId).catch(() => []) });
+      // The seeds asked side by side (each with its retries).
+      const lists = await Promise.all(seeds.map(async (seed) => ({ type: seed.type, items: await retrying(() => tmdb.recommendations(seed.type, seed.tmdbId)) })));
       let entries = await inCatalog(current.db, rankCandidates(lists), exclude, limit);
       let from = seeds.length ? 'history' : 'trending';
       if (entries.length < Math.min(12, limit)) {
-        const trending = [];
-        for (const type of TYPES) trending.push({ type, items: await tmdb.recommendations(type, null).catch(() => []) });
+        const trending = await Promise.all(TYPES.map(async (type) => ({ type, items: await retrying(() => tmdb.recommendations(type, null)) })));
         const seen = new Set(entries.map((e) => e.key));
         const more = await inCatalog(current.db, rankCandidates(trending), new Set([...exclude, ...seen]), limit - entries.length);
         entries = entries.concat(more);
@@ -89,7 +103,7 @@ export function createSuggestionsService({ active, watch, tmdb, trakt = null, ge
       if (!source) return [];
       const current = await active.get();
       if (!current) return [];
-      const items = source === 'trakt' ? await trakt.related(entry.type, id).catch(() => []) : await tmdb.recommendations(entry.type, id).catch(() => []);
+      const items = await retrying(() => (source === 'trakt' ? trakt.related(entry.type, id) : tmdb.recommendations(entry.type, id)));
       const exclude = new Set([...(await watch.seenKeys()), `${entry.type}:t${id}`, entry.key]);
       return inCatalog(current.db, items.map((item) => ({ type: entry.type, id: item.id })), exclude, limit);
     },

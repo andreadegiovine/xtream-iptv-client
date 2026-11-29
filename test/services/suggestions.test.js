@@ -26,6 +26,18 @@ describe('suggestions service', () => {
     expect(result.source).toBe('history');
   });
 
+  test('a failing TMDB request is asked again (up to three times), then counts as empty', async () => {
+    const db = await setup('sugg-retry');
+    let calls = 0;
+    const tmdb = { enabled: true, recommendations: jest.fn(async () => { calls += 1; if (calls < 3) throw new Error('timeout'); return [{ id: 11, popularity: 1 }]; }) };
+    const svc = createSuggestionsService({ active: { get: async () => ({ db }) }, watch: { seeds: async () => [{ type: 'movie', tmdbId: 10 }], seenKeys: async () => new Set() }, tmdb, retryDelays: [0, 0] });
+    expect((await svc.build({ limit: 5 })).entries.map((e) => e.key)).toEqual(['movie:t11']);
+    const never = { enabled: true, recommendations: jest.fn(async () => { throw new Error('down'); }) };
+    const svc2 = createSuggestionsService({ active: { get: async () => ({ db }) }, watch: { seeds: async () => [], seenKeys: async () => new Set() }, tmdb: never, retryDelays: [0, 0] });
+    expect((await svc2.build({ limit: 5 })).entries).toEqual([]);
+    expect(never.recommendations).toHaveBeenCalledTimes(6); // movie and series trending, three times each
+  });
+
   test('no history → trending', async () => {
     const db = await setup('sugg-2');
     const tmdb = { enabled: true, recommendations: jest.fn(async (type, id) => (id === null && type === 'movie' ? [{ id: 12, popularity: 3 }] : [])) };
