@@ -9,6 +9,7 @@ export function createFavoritesPage(ctx) {
   return createCarouselPage(ctx, {
     className: 'favorites',
     loadingText: t('player.loading'),
+    skeletonTitles: ['', ''], // rows whose kinds are not known yet: their titles as lines
     hideFavorite: true, // everything here is a favourite: the heart would say nothing
     prefix: 'favorites',
     onOpen: (entry) => {

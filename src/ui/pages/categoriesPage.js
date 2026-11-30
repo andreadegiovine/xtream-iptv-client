@@ -1,3 +1,4 @@
+import { skeletonList } from '../components/skeletons.js';
 import { h } from '../dom.js';
 import { createHint } from '../atoms/hint.js';
 import { createListRow } from '../atoms/listRow.js';
@@ -39,7 +40,7 @@ export function flipRange(base, ids, from, to) {
 /** Choose the categories to hide per media type; changes are saved 2 s after the last one and rebuild the grids without re-downloading. */
 export function createCategoriesPage(ctx, params = {}) {
   const status = createHint({ className: 'search-status' });
-  const list = h('div', { class: 'list categories-list' });
+  const list = h('div', { class: 'list categories-list' }, skeletonList(8)); // placeholders until the categories are read
   let type = 'movie';
   let categories = [];
   let excluded = new Set();

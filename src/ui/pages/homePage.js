@@ -2,7 +2,7 @@ import { continueWatching } from '../../services/continueWatching.js';
 import { h } from '../dom.js';
 import { createSkeletonLine } from '../atoms/skeleton.js';
 import { createHint } from '../atoms/hint.js';
-import { createHeading } from '../atoms/heading.js';
+import { skeletonCarousel } from '../components/skeletons.js';
 import { t } from '../../i18n/index.js';
 import { MediaType } from '../../services/mediaType.js';
 import { focusRowAt, savedRowFocus, focusOnBar } from '../rowFocus.js';
@@ -43,7 +43,9 @@ export function createHomePage(ctx, params = {}) {
 
   /** A row being loaded: its title and cards that pulse. */
   function skeletonRow(title) {
-    return h('div', { class: 'search-skeleton home-skeleton' }, createHeading({ text: title, className: 'carousel-title' }), h('div', { class: 'skeleton-row' }, [0, 1, 2, 3, 4, 5, 6].map(() => createSkeletonCard())));
+    const node = skeletonCarousel(title);
+    node.classList.add('home-skeleton');
+    return node;
   }
 
   function clearRows() {

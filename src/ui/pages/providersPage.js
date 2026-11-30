@@ -1,3 +1,4 @@
+import { skeletonTable } from '../components/skeletons.js';
 import { h } from '../dom.js';
 import { createButton } from '../atoms/button.js';
 import { createHeading } from '../atoms/heading.js';
@@ -76,7 +77,7 @@ export function validity(provider, now = Date.now()) {
 }
 
 export function createProvidersPage(ctx, params = {}) {
-  const list = h('div', { class: 'provider-list' });
+  const list = h('div', { class: 'provider-list' }, skeletonTable(4)); // placeholders until the providers are read
   let cells = [];
   let nodes = [];
   let destroyed = false;

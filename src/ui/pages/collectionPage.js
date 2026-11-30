@@ -1,4 +1,5 @@
 import { h } from '../dom.js';
+import { skeletonCarousel } from '../components/skeletons.js';
 import { focusRowAt, savedRowFocus } from '../rowFocus.js';
 import { createIconButton } from '../atoms/iconButton.js';
 import { createChip, createChipLabel } from '../atoms/chip.js';
@@ -39,8 +40,8 @@ export function createCollectionPage(ctx, params) {
   const metaEl = h('p', { class: 'detail-meta' });
   const actionsEl = h('div', { class: 'detail-actions' });
   const genresEl = h('div', { class: 'detail-categories' });
-  const itemsEl = h('div', { class: 'detail-section' });
-  const el = h('section', { class: 'page detail collection' }, backdrop, poster, h('div', { class: 'detail-body' }, titleEl, metaEl, actionsEl, genresEl, itemsEl));
+  const itemsEl = h('div', { class: 'detail-section' }, skeletonCarousel('', 7)); // its cards come with the data (build empties it)
+  const el = h('section', { class: 'page detail collection loading' }, backdrop, poster, h('div', { class: 'detail-body' }, titleEl, metaEl, actionsEl, genresEl, itemsEl));
 
   const posterRotator = createImageRotator({ host: poster });
   const backdropRotator = createImageRotator({ host: backdrop });
@@ -137,6 +138,7 @@ export function createCollectionPage(ctx, params) {
 
   function build() {
     if (!collection) return;
+    el.classList.remove('loading'); // the placeholders go: the data is here
     const next = [];
     titleEl.textContent = collection.name;
     clear(metaEl);

@@ -1394,3 +1394,12 @@ Measured with the new `npm run bench` (`scripts/mock-xtream/bench.js`, see MOCK-
 - Browser check (mock, the series details failing): the three skeletons (Episodes, Cast, You might also like), then the message and Retry, then the episodes. Not verified on the TV.
 - **Suggestions everywhere** (same patch): the suggestions service asks every TMDB / Trakt request again up to three times (2.5 s, then 5 s apart; before, a failed request counted at once as an empty list), the seeds side by side: Home's suggested rows, the Suggestions page and "You might also like" of a title page. While they load, Home shows its two suggested rows as placeholders (title, pulsing cards) after the other rows, and the Suggestions page placeholder rows instead of its loading text (`skeletonTitles` of the carousel page template). Test: a request failing twice then answering, and one never answering (three times, then empty). Browser check (TMDB slowed down): the placeholders on Home and on the Suggestions page, gone once TMDB answered.
 
+### Patch 236 — Placeholders on every page; focus back on the cast / director / company card
+- **Placeholders mirroring each template** while its content is read (`ui/components/skeletons.js`: a carousel, cards of a grid, list rows, table rows, sidebar entries):
+  - person / company page: the header's info line, facts and biography as pulsing blocks, then the "Movies" and "TV Series" rows as placeholders (also the carousel page template's `skeletonTitles`, with its page `loading` class);
+  - collection and network pages: the info line and the row of cards;
+  - Favorites: two placeholder rows; the Suggestions page and the title pages as in patch 235 (the same helper now);
+  - Collections: sidebar entries and grid cards; Categories (Settings): list rows; Providers: table rows; Settings: every table value not read yet (`createTableStatus`) a pulsing line until its text is put in.
+- **Back to a title page from a person, a director or a production company:** the focus on the card / chip it was opened from. The page's own first focus (the play button) no longer kept it: the cast and the people arrive after it (the restored focus now replaces the page's own choice, never one the user made).
+- Browser checks (mock with fake TMDB): cast card, director chip and company chip each regain the focus after Back (before: none of them); the person page with TMDB slowed down shows its header and two rows as placeholders, none left once loaded; Providers and Settings none left once read. Not verified on the TV.
+

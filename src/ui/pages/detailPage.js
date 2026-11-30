@@ -15,7 +15,7 @@ import { formatDate } from '../../core/format.js';
 import { t, i18n } from '../../i18n/index.js';
 import { icon } from '../icons.js';
 import { createButton } from '../atoms/button.js';
-import { createSkeletonCard } from '../components/card.js';
+import { skeletonCarousel } from '../components/skeletons.js';
 import { FocusZone } from '../focus/FocusManager.js';
 import { ListModel } from '../focus/models.js';
 import { ensureVisible } from '../scroll.js';
@@ -68,6 +68,7 @@ export function createDetailPage(ctx, params) {
   // Opened from the guide on a programme: once the list is there, the focus starts on it (its start time, or null).
   let landOn = typeof params.programme === 'number' ? params.programme : null;
   let restoredFocus = null; // { id, index } saved when the page was left (see saveState)
+  let pageChoice = null; // where the page put the focus by itself (the first build): a restored focus still replaces it
   let epgDay = null; // the past day whose programmes the schedule shows ('2026-11-10'), or null: the days, the one on and the next
   const dayKey = (ms) => {
     const d = new Date(ms);
@@ -274,8 +275,11 @@ export function createDetailPage(ctx, params) {
     const landing = landOn !== null && next.find((r) => r.id === 'detailEpg');
     if (landing) landOn = null; // only the first time the programme list is there
     let keep = ctx.focus.activeId && rows.some((r) => r.id === ctx.focus.activeId) ? { id: ctx.focus.activeId, index: ctx.focus.active.index } : null;
-    // Coming back to the page (a title opened from one of its rows, the player): the focus where it was, once its row is there.
-    if (!keep && restoredFocus && next.some((r) => r.id === restoredFocus.id)) {
+    // Coming back to the page (a title, a person or a company opened from one of its rows, the player): the focus where it was, once its
+    // row is there — also when the page has meanwhile put the focus on its own first choice (the cast and the people arrive later), but
+    // not once the user moved it.
+    const onPageChoice = keep && pageChoice && keep.id === pageChoice.id && keep.index === pageChoice.index;
+    if ((!keep || onPageChoice) && restoredFocus && next.some((r) => r.id === restoredFocus.id)) {
       keep = restoredFocus;
       restoredFocus = null;
       focusedOnce = true;
@@ -310,6 +314,7 @@ export function createDetailPage(ctx, params) {
     else if (rows.length && (!focusedOnce || (autoFocus && hasActions))) {
       const actions = rows.find((r) => r.id === 'detailActions') || rows[0];
       focusedOnce = true;
+      pageChoice = { id: actions.id, index: actions.zone.index };
       autoFocus = actions.id === 'detailActions' ? null : { id: actions.id, index: actions.zone.index };
       ctx.focus.focus(actions.id, actions.zone.index);
     }
@@ -773,7 +778,7 @@ export function createDetailPage(ctx, params) {
 
   /** The placeholder of a carousel that is being loaded: its title, then cards that pulse. */
   function skeletonRow(host, title) {
-    host.appendChild(h('div', { class: 'search-skeleton detail-skeleton' }, createHeading({ text: title, className: 'carousel-title' }), h('div', { class: 'skeleton-row' }, [0, 1, 2, 3, 4, 5].map(() => createSkeletonCard()))));
+    host.appendChild(skeletonCarousel(title, 6));
   }
 
   /** Retry on the page: the details asked again, the episodes shown once they arrive. */

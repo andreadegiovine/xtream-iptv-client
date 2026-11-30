@@ -1,3 +1,4 @@
+import { skeletonSidebar, skeletonGridCards } from '../components/skeletons.js';
 import { h } from '../dom.js';
 import { focusOnBar } from '../rowFocus.js';
 import { createIconButton, setIconButtonLabel } from '../atoms/iconButton.js';
@@ -50,8 +51,8 @@ export function createCollectionsPage(ctx, params = {}) {
   const sepA = h('span', { class: 'browse-sep', text: '·' });
   const pinBtn = createIconButton({ icon: 'pin', className: 'browse-fav browse-pin', tag: 'span' });
   const head = h('div', { class: 'browse-head sticky-head' }, titleEl, sepA, count, h('span', { class: 'browse-head-actions' }, pinBtn));
-  const catList = h('div', { class: 'browse-cats' });
-  const gridEl = h('div', { class: 'browse-grid movie' });
+  const catList = h('div', { class: 'browse-cats' }, skeletonSidebar()); // placeholders until the collections are read
+  const gridEl = h('div', { class: 'browse-grid movie' }, skeletonGridCards());
   const empty = createHint({ text: t('collections.empty'), className: 'browse-empty' });
   let db = null;
   let providerId = null;

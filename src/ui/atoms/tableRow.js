@@ -1,3 +1,4 @@
+import { createSkeletonLine } from './skeleton.js';
 import { h, cx } from '../dom.js';
 
 /**
@@ -10,8 +11,8 @@ export function createTableRow({ name, status = null, statusText = null, buttons
   return { el, status: statusEl };
 }
 
-/** The status cell of a table row, filled later. */
-export const createTableStatus = (className = '') => h('span', { class: cx('sync-status', className) });
+/** The status cell of a table row, filled later: a pulsing line until its text is put in (setting the text replaces it). */
+export const createTableStatus = (className = '') => h('span', { class: cx('sync-status', className) }, createSkeletonLine({ className: 'status-skeleton', tag: 'span' }));
 
 /** The buttons at the right of a table row (`.row-buttons`). */
 export const createRowButtons = (...buttons) => h('span', { class: 'row-buttons' }, buttons);

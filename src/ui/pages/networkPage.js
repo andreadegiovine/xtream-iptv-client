@@ -1,4 +1,5 @@
 import { h } from '../dom.js';
+import { skeletonCarousel } from '../components/skeletons.js';
 import { focusRowAt, savedRowFocus } from '../rowFocus.js';
 import { createIconButton } from '../atoms/iconButton.js';
 import { createHint } from '../atoms/hint.js';
@@ -34,8 +35,8 @@ export function createNetworkPage(ctx, params) {
   const titleEl = createHeading({ level: 1, className: 'detail-title' });
   const metaEl = h('p', { class: 'detail-meta' });
   const actionsEl = h('div', { class: 'detail-actions' });
-  const itemsEl = h('div', { class: 'detail-section' });
-  const el = h('section', { class: 'page detail network' }, poster, h('div', { class: 'detail-body' }, titleEl, metaEl, actionsEl, itemsEl));
+  const itemsEl = h('div', { class: 'detail-section' }, skeletonCarousel('', 7)); // its cards come with the data (build empties it)
+  const el = h('section', { class: 'page detail network loading' }, poster, h('div', { class: 'detail-body' }, titleEl, metaEl, actionsEl, itemsEl));
 
   const clear = (node) => {
     while (node.firstChild) node.removeChild(node.firstChild);
@@ -116,6 +117,7 @@ export function createNetworkPage(ctx, params) {
 
   function build() {
     if (!network) return;
+    el.classList.remove('loading'); // the placeholders go: the data is here
     const next = [];
     titleEl.textContent = network.name;
     clear(metaEl);

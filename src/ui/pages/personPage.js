@@ -250,6 +250,8 @@ export function createPersonPage(ctx, params = {}) {
   const page = createCarouselPage(ctx, {
     className: 'person',
     loadingText: '',
+    // While TMDB and the catalog are read: the header's lines and the two rows as placeholders.
+    skeletonTitles: [t('nav.movies'), t('nav.series')],
     prefix: 'person',
     header,
     headerZone,
