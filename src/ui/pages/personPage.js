@@ -10,6 +10,7 @@ import { FocusZone } from '../focus/FocusManager.js';
 import { createCarouselPage } from './templates.js';
 import { getEntry } from '../../services/catalogQuery.js';
 import { titlesByName } from '../../services/peopleIndex.js';
+import { clearNode } from '../lazyImage.js';
 
 const ZONE = 'personHeader';
 const TMDB = {}; // the TMDB logo among the parts of the info line
@@ -212,7 +213,7 @@ export function createPersonPage(ctx, params = {}) {
 
   /** The info line: the TMDB logo first when TMDB gave the page, then its parts. */
   function setMeta(parts, fromTmdb = false) {
-    while (metaEl.firstChild) metaEl.removeChild(metaEl.firstChild);
+    clearNode(metaEl);
     (fromTmdb ? [TMDB] : []).concat(parts.filter(Boolean)).forEach((part, i) => {
       if (i > 0) metaEl.appendChild(createMetaSeparator());
       metaEl.appendChild(part === TMDB ? createMetaTmdb() : createMetaText(part));
@@ -232,12 +233,12 @@ export function createPersonPage(ctx, params = {}) {
       // Shown once loaded (the placeholder stays until then, and when the picture cannot be loaded).
       const img = h('img', { alt: '', referrerpolicy: 'no-referrer' });
       img.addEventListener('load', () => {
-        while (poster.firstChild) poster.removeChild(poster.firstChild);
+        clearNode(poster);
         poster.appendChild(img);
       });
       img.src = image;
     }
-    while (factsEl.firstChild) factsEl.removeChild(factsEl.firstChild);
+    clearNode(factsEl);
     personFacts(info, i18n.getLocale()).forEach((line) => factsEl.appendChild(h('div', { text: line })));
     bioEl.textContent = (kind === 'company' ? info.description : info.biography) || '';
     // "Show more" only when the text goes past the lines shown.

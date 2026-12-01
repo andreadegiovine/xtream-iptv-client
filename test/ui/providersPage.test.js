@@ -44,3 +44,70 @@ describe('providers list', () => {
     expect(hostOf('https://two.example/path')).toBe('two.example');
   });
 });
+
+describe('the providers page', () => {
+  const { createProvidersPage } = require('../../src/ui/pages/providersPage.js');
+  const { FocusManager } = require('../../src/ui/focus/FocusManager.js');
+  const tick = async (n = 10) => {
+    for (let i = 0; i < n; i += 1) await Promise.resolve();
+  };
+
+  function setup() {
+    let active = ['a'];
+    const ctx = {
+      focus: new FocusManager(),
+      providers: {
+        list: async () => providers,
+        listActive: async () => providers.filter((p) => active.includes(p.id)),
+        setActive: jest.fn(async (id, on) => {
+          active = on ? active.concat(id) : active.filter((x) => x !== id);
+          if (!active.length) active = [id];
+          return active;
+        }),
+        remove: jest.fn(async () => undefined),
+        getActive: async () => providers.find((p) => active.includes(p.id)) || null,
+      },
+      catalog: { readStatus: async () => ({ movie: { itemCount: 1200, categoryCount: 10, excludedCount: 2, lastSync: Date.now(), durationMs: 4000 } }), start: jest.fn(() => Promise.resolve()), cancel: jest.fn() },
+      active: { release: jest.fn(), get: async () => null },
+      catalogChanged: jest.fn(),
+      epg: { maybeSync: jest.fn() },
+      router: { push: jest.fn(), reset: jest.fn() },
+      notices: { info: jest.fn(), success: jest.fn(), error: jest.fn() },
+      dialogs: { confirm: jest.fn(async () => true) },
+    };
+    const page = createProvidersPage(ctx, {});
+    document.body.appendChild(page.el);
+    return { ctx, page };
+  }
+
+  test('the rows, the table of the active provider (counts, categories shown of all), the categories page', async () => {
+    const s = setup();
+    s.page.mount();
+    await tick(20);
+    expect(Array.from(s.page.el.querySelectorAll('.provider-name')).map((n) => n.textContent)).toEqual(['A', 'B']);
+    expect(s.page.el.querySelectorAll('.provider-table').length).toBe(1);
+    expect(s.page.el.querySelector('.provider-table').textContent).toContain('1,200');
+    expect(s.page.el.querySelector('.provider-meta').textContent).toBe('one.example:8080 · u');
+    s.ctx.focus.focus('providers', 1); // categories of A
+    s.ctx.focus.handle('enter');
+    await tick();
+    expect(s.ctx.router.push).toHaveBeenCalledWith('categories', { providerId: 'a', section: 'provider' });
+    s.page.destroy();
+  });
+
+  test('a second provider switched on: leaving the page makes the catalog again with both', async () => {
+    const s = setup();
+    s.page.mount();
+    await tick(20);
+    s.ctx.focus.focus('providers', 6); // the toggle of B (after A's four buttons and the two of its table)
+    expect(s.page.el.querySelectorAll('.provider-toggle')[1].classList.contains('focused')).toBe(true);
+    s.ctx.focus.handle('enter');
+    await tick(30);
+    expect(s.ctx.providers.setActive).toHaveBeenCalledWith('b', true);
+    expect(s.page.el.querySelectorAll('.provider-table').length).toBe(2);
+    s.page.destroy();
+    await tick(30);
+    expect(s.ctx.active.release).toHaveBeenCalled();
+    expect(s.ctx.catalog.start).toHaveBeenCalled();
+  });
+});

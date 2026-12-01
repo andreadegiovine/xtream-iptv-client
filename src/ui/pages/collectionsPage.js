@@ -15,6 +15,7 @@ import { collectionGenres, collectionImages, collectionKey, presentKeys, unionGe
 import { formatNumber } from '../../core/format.js';
 import { log } from '../../core/logger.js';
 import { sidebarNavigation } from './templates.js';
+import { clearNode } from '../lazyImage.js';
 
 const CATS_ZONE = 'collectionsCategories';
 const GRID_ZONE = 'collectionsGrid';
@@ -78,7 +79,7 @@ export function createCollectionsPage(ctx, params = {}) {
   };
 
   function renderCategories() {
-    while (catList.firstChild) catList.removeChild(catList.firstChild);
+    clearNode(catList);
     catNodes = items.map((item, i) => {
       const node = createSidebarItem({
         name: item.name,
@@ -148,7 +149,7 @@ export function createCollectionsPage(ctx, params = {}) {
   }
 
   function renderGrid() {
-    while (gridEl.firstChild) gridEl.removeChild(gridEl.firstChild);
+    clearNode(gridEl);
     const cards = shown.map((collection) => {
       const card = createCard(collectionCardEntry(collection), 'movie', { placeholder: 'folder', subtitle: t('collections.items', { count: collection.entryKeys.length }) });
       gridEl.appendChild(card.el);

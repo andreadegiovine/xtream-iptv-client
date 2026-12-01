@@ -8,6 +8,7 @@ import { ListModel } from '../focus/models.js';
 import { createLogo } from './logo.js';
 import { createAvatar } from '../atoms/avatar.js';
 import { formatClockTime, formatClockDate } from '../../core/clock.js';
+import { clearNode } from '../lazyImage.js';
 
 export const TOPBAR_ZONE = 'topbar';
 export const SEARCH_BAR_ZONE = 'topbarSearch';
@@ -130,7 +131,7 @@ export function createTopbar(ctx, handlers = {}) {
 
   function renderNav() {
     el.setAttribute('aria-label', t('a11y.mainNav')); // again after a language change
-    while (el.firstChild) el.removeChild(el.firstChild);
+    clearNode(el);
     nodes = [];
     let spacerAdded = false;
     el.append(createLogo(), backBtn);
@@ -147,7 +148,7 @@ export function createTopbar(ctx, handlers = {}) {
       const node = createTopbarItem({ label, icon: section.icon || null, iconOnly: Boolean(section.iconOnly), current: section.id === currentSection });
       if (section.id === 'profile' && ctx.profile && ctx.profile.avatar) {
         // The avatar of the profile in use instead of the icon.
-        while (node.firstChild) node.removeChild(node.firstChild);
+        clearNode(node);
         node.appendChild(createAvatar(ctx.profile.avatar));
         node.classList.add('topbar-profile');
       }
@@ -196,7 +197,7 @@ export function createTopbar(ctx, handlers = {}) {
   }
 
   function renderSearch(initial) {
-    while (el.firstChild) el.removeChild(el.firstChild);
+    clearNode(el);
     input = createTextInput({ placeholder: t('search.placeholder'), enterkeyhint: 'search' });
     input.value = initial || '';
     field = h('label', { class: 'topbar-search' }, icon('search'), input);

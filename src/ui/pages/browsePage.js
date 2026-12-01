@@ -16,12 +16,9 @@ import { ensureVisible, revealNearest } from '../scroll.js';
 /** The page moves because of the pointer (wheel, finger, scrollbar), not because a key moved the focus. */
 const scrollHeldByUser = () => typeof document !== 'undefined' && document.body.classList.contains('pointer-mode');
 import { listCategories, listNetworks, pageEntries, getEntry, countEntries, visibleKeys, LIVE_ALL } from '../../services/catalogQuery.js';
-import { readGuideIndex } from '../../services/guideIndex.js';
-import { genreKey } from '../../services/epgChannels.js';
 import { formatNumber } from '../../core/format.js';
 import { log } from '../../core/logger.js';
-import { createEpgGuide, floorHalfHour, nextProgramme, PAST_MS, SPAN_MS } from '../components/epgGuide.js';
-import { applyGuideLayout, moveInLayout, hideInLayout } from '../../services/guideLayout.js';
+import { floorHalfHour, PAST_MS, SPAN_MS } from '../components/epgGuide.js';
 import { foldName } from '../../services/shareKeys.js';
 
 const CATS_ZONE = 'browseCategories';
@@ -31,6 +28,8 @@ const HEAD_ZONE = 'browseHead';
 import { ageLabel } from '../ageLabel.js';
 import { SIDEBAR_ICON, GENRE_SKELETONS, LIST_KINDS, CACHED_KINDS, columnsFor, PREFETCH_ROWS, DEFAULT_SCREEN_ROWS, BATCH_ROWS, firstKeptRow, wantedCount, createGrowingGridModel, sidebarItems, indexOfFilter, isGuideKind } from './browse/model.js';
 import { sidebarNavigation } from './templates.js';
+import { clearNode, dropNode } from '../lazyImage.js';
+import { createBrowseGuides } from './browse/guides.js';
 
 export { SIDEBAR_ICON, GENRE_SKELETONS, columnsFor, PREFETCH_ROWS, firstKeptRow, wantedCount, createGrowingGridModel, sidebarItems, indexOfFilter };
 
@@ -104,7 +103,7 @@ export function createBrowsePage(ctx, params = {}) {
   const labels = () => ({ providerName: (slot) => providerNames.get(slot) || '', guide: t('epg.guide'), scheduled: t('epg.scheduled'), all: t('browse.all'), continue: t('home.continue'), favorites: t('nav.favorites'), suggestions: t('nav.suggestions'), genres: t('detail.genres'), categories: t('detail.categories'), networks: t('networks.title'), ratings: t('detail.certification') });
 
   function renderCategories() {
-    while (catList.firstChild) catList.removeChild(catList.firstChild);
+    clearNode(catList);
     catNodes = items.map((item, i) => {
       // Only entries with an icon get the icon slot: the others start at the left edge.
       const text = countText(item);
@@ -313,7 +312,7 @@ export function createBrowsePage(ctx, params = {}) {
   }
 
   function renderGrid() {
-    while (gridEl.firstChild) gridEl.removeChild(gridEl.firstChild);
+    clearNode(gridEl);
     resetWindow();
     cards = [];
     cardNodes = [];
@@ -528,7 +527,7 @@ export function createBrowsePage(ctx, params = {}) {
     hideGuide();
     if (!entries.length) {
       // Nothing on screen yet: pulsing placeholders instead of an empty page.
-      while (gridEl.firstChild) gridEl.removeChild(gridEl.firstChild);
+      clearNode(gridEl);
       resetWindow();
       for (let i = 0; i < columns * 2; i += 1) gridEl.appendChild(createSkeletonCard());
     }
@@ -557,31 +556,32 @@ export function createBrowsePage(ctx, params = {}) {
   let guide = null;
   let guideKind = null; // 'guide' | 'scheduled' | 'epgGenre:<key>': what the guide on screen shows
   let guideState = null; // where the focus was in the guide, to come back to it
-  let guideRowsJob = null;
   let stopGuideUpdates = null;
   let stopScheduleUpdates = null;
   let scheduledCount = 0;
   let scheduledKeys = new Set(); // `${channelId}|${start}` of the scheduled programmes: marked in the guide
   const scheduledKey = (channelId, start) => `${channelId}|${start}`;
+  // The guides of the page and their data (browse/guides.js).
+  const guides = createBrowseGuides({
+    ctx,
+    type,
+    page: {
+      db: () => db,
+      providerId: () => providerId,
+      byKeys: (keys) => byKeys(keys),
+      timeFormat: () => timeFormat,
+      genreRowKeys: (key) => epgGenreKeys.get(key),
+      isScheduled: (entry, programme) => scheduledKeys.has(scheduledKey(entry.epgChannelId, programme.start)),
+      guide: () => guide,
+      setCount: (key, n) => setCount(key, n),
+      section: params.section,
+    },
+  });
+  const guideList = () => guides.guideList();
   function keepScheduled(list) {
     scheduledCount = list.length;
     scheduledKeys = new Set(list.map((s) => scheduledKey(s.channelId, s.start)));
   }
-
-  /**
-   * The rows of the guide: groups and channels with at least one programme in the hours shown (the others are left out), as the user
-   * arranged them (removed ones out, order kept). Read once, again when the guide is downloaded or the arrangement changes.
-   */
-  const guideList = () =>
-    guideRowsJob ||
-    (guideRowsJob = (async () => {
-      const t0 = Date.now();
-      const from = floorHalfHour(t0) - PAST_MS;
-      const withGuide = ctx.epg && ctx.epg.channelsWithGuide ? await ctx.epg.channelsWithGuide(from, from + PAST_MS + SPAN_MS) : new Set();
-      // The row list is a small record written with the catalog: only the entries of the rows on screen are read (see loadRows).
-      const rows = (await readGuideIndex(db)).filter((row) => withGuide.has(row.epgChannelId));
-      return applyGuideLayout(rows, await ctx.guideLayout.read(providerId, db));
-    })());
 
   /** The keys of the guide genres listed now (favourite guide genres the guide no longer has are hidden). */
   const epgGenreSet = async () => new Set(epgGenres.map((g) => g.key));
@@ -601,125 +601,13 @@ export function createBrowsePage(ctx, params = {}) {
     epgGenres.forEach((g) => counts.set(`epgGenre:${g.key}`, epgGenreKeys.get(g.key).length));
   }
 
-  /** The scheduled programmes of this provider, and the rows of their channels (the "scheduled" view). */
-  async function scheduledRows() {
-    const list = ctx.schedules ? await ctx.schedules.list(providerId) : [];
-    const keys = Array.from(new Set(list.map((s) => s.entryKey)));
-    const rows = [];
-    for (const key of keys) {
-      const entry = await getEntry(db, key);
-      if (entry) rows.push(entry);
-    }
-    return { list, rows };
-  }
-
-  async function onGuideRowAction(id, entry) {
-    const list = await guideList();
-    const layout = await ctx.guideLayout.read(providerId, db);
-    if (id === 'remove') {
-      await ctx.guideLayout.save(providerId, hideInLayout(layout, entry.key));
-      guideRowsJob = null;
-      await guide.reload({ row: list.findIndex((r) => r.key === entry.key) });
-      setCount('guide:', (await guideList()).length);
-      return;
-    }
-    const moved = moveInLayout(list, layout, entry.key, id === 'up' ? -1 : 1);
-    if (!moved) return;
-    await ctx.guideLayout.save(providerId, moved.layout);
-    guideRowsJob = null;
-    await guide.reload({ row: moved.row, keepRowMode: true });
-  }
-
-  /**
-   * A genre of the guide: the rows (groups and channels in no group) with at least one programme of that category in the hours shown, and
-   * those programmes only (the category belongs to the programme, not to the channel). Read once per view.
-   */
-  let genreGuideJob = null;
-  function genreGuide(key) {
-    if (genreGuideJob && genreGuideJob.key === key) return genreGuideJob.promise;
-    const promise = (async () => {
-      const from = floorHalfHour(Date.now()) - PAST_MS;
-      const to = from + PAST_MS + SPAN_MS;
-      const keys = new Set(epgGenreKeys.get(key) || []);
-      const candidates = (await readGuideIndex(db)).filter((row) => keys.has(row.key));
-      const ids = Array.from(new Set(candidates.map((row) => row.epgChannelId)));
-      const all = ctx.epg && ctx.epg.programmesBetween ? await ctx.epg.programmesBetween(ids, from, to) : new Map();
-      const programmes = new Map();
-      all.forEach((list, id) => {
-        const mine = list.filter((p) => (p.categories || []).some((name) => genreKey(name) === key));
-        if (mine.length) programmes.set(id, mine);
-      });
-      const rows = applyGuideLayout(candidates.filter((row) => programmes.has(row.epgChannelId)), await ctx.guideLayout.read(providerId, db));
-      return { rows, programmes };
-    })();
-    genreGuideJob = { key, promise };
-    return promise;
-  }
-
-  let guidePastMs = 0;
-  function makeGuide(kind) {
-    const common = {
-      // The channel page opens with the focus on the programme the guide was on.
-      onOpen: (entry, row, programme) => ctx.openEntry(entry, programme ? { section: params.section, programme: programme.start } : { section: params.section }),
-      getTimeFormat: () => timeFormat,
-      enrich: ctx.enrich ? (list, guideCards) => ctx.enrich(list, guideCards, type) : null,
-      isScheduled: (entry, programme) => scheduledKeys.has(scheduledKey(entry.epgChannelId, programme.start)),
-    };
-    if (kind.indexOf('epgGenre:') === 0) {
-      // Only the programmes of that category, on the rows that have some; the focus moves only between them, across and down.
-      const key = kind.slice('epgGenre:'.length);
-      return createEpgGuide({
-        ...common,
-        emptyText: '',
-        pickSegment: nextProgramme, // the programme of the category closest to now
-        programmesOnly: true,
-        loadRows: async (offset, limit) => ({ entries: await byKeys((await genreGuide(key)).rows.slice(offset, offset + limit).map((row) => row.key)) }),
-        countRows: async () => (await genreGuide(key)).rows.length,
-        programmes: async (ids) => {
-          const { programmes } = await genreGuide(key);
-          return new Map(ids.map((id) => [id, programmes.get(id) || []]));
-        },
-      });
-    }
-    if (kind === 'scheduled') {
-      // Only the scheduled programmes, on the rows of their channels; the rest of the axis stays empty.
-      return createEpgGuide({
-        ...common,
-        emptyText: '',
-        pickSegment: nextProgramme, // the scheduled programme closest to now
-        programmesOnly: true, // the focus moves only between scheduled programmes
-        loadRows: async (offset, limit) => ({ entries: (await scheduledRows()).rows.slice(offset, offset + limit) }),
-        countRows: async () => (await scheduledRows()).rows.length,
-        programmes: async (ids) => {
-          const { list } = await scheduledRows();
-          return new Map(ids.map((id) => [id, list.filter((s) => s.channelId === id).map((s) => ({ start: s.start, stop: s.stop, title: s.title }))]));
-        },
-      });
-    }
-    return createEpgGuide({
-      ...common,
-      pastMs: guidePastMs, // catch-up: the past programmes of the channels with an archive, with Left
-      loadRows: async (offset, limit) => ({ entries: await byKeys((await guideList()).slice(offset, offset + limit).map((row) => row.key)) }),
-      countRows: async () => (await guideList()).length,
-      programmes: (ids, from, to) => (ctx.epg && ctx.epg.programmesBetween ? ctx.epg.programmesBetween(ids, from, to) : Promise.resolve(new Map())),
-      // OK held on a row: from the right, remove it, move it up, move it down (saved in the provider database).
-      rowActions: [
-        { id: 'down', icon: 'moveDown', label: t('epg.moveDown') },
-        { id: 'up', icon: 'moveUp', label: t('epg.moveUp') },
-        { id: 'remove', icon: 'remove', label: t('epg.removeRow') },
-      ],
-      defaultRowAction: 1,
-      onRowAction: (id, entry) => onGuideRowAction(id, entry).catch((err) => log.warn('Guide row action failed', err && err.message)),
-    });
-  }
-
   async function showGuide(focusIt) {
     const item = items[selected];
     const kind = item ? (item.kind === 'epgGenre' ? `epgGenre:${item.id}` : item.kind) : 'guide';
     entries = [];
     cards = [];
     cardNodes = [];
-    while (gridEl.firstChild) gridEl.removeChild(gridEl.firstChild);
+    clearNode(gridEl);
     resetWindow();
     gridEl.style.display = 'none';
     empty.style.display = 'none';
@@ -730,7 +618,7 @@ export function createBrowsePage(ctx, params = {}) {
     ctx.focus.link(HEAD_ZONE, 'down', GUIDE_ZONE);
     if (guide && guideKind !== kind) {
       guide.destroy();
-      guide.el.remove();
+      dropNode(guide.el);
       guide = null;
     }
     if (!guide) {
@@ -738,8 +626,7 @@ export function createBrowsePage(ctx, params = {}) {
       // How far back the guide goes: the catch-up days of the last download (0: no channel keeps its past).
       const meta = ctx.epg && ctx.epg.status ? await ctx.epg.status().catch(() => null) : null;
       if (destroyed) return;
-      guidePastMs = meta && meta.archiveDays > 0 ? meta.archiveDays * 24 * 3600 * 1000 : 0;
-      guide = makeGuide(kind);
+      guide = guides.make(kind, meta && meta.archiveDays > 0 ? meta.archiveDays * 24 * 3600 * 1000 : 0);
       guideHost.appendChild(guide.el);
       await guide.start();
       if (destroyed) return;
@@ -1051,8 +938,7 @@ export function createBrowsePage(ctx, params = {}) {
         // A new guide download: the rows (channels with programmes) and their programmes are read again.
         if (ctx.epg && ctx.epg.onUpdated)
           stopGuideUpdates = ctx.epg.onUpdated(() => {
-            guideRowsJob = null;
-            genreGuideJob = null; // the genre views read their programmes again
+            guides.forget(); // the rows and the genre views read their programmes again
             loadEpgGenres()
               .then(() => !destroyed && rebuildSidebar())
               .catch(() => undefined);

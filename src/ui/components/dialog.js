@@ -8,6 +8,7 @@ import { createTextInput } from '../atoms/textInput.js';
 import { FocusZone } from '../focus/FocusManager.js';
 import { Dir, GridModel, ListModel } from '../focus/models.js';
 import { icon } from '../icons.js';
+import { clearNode } from '../lazyImage.js';
 
 const PIN_LENGTH = 4;
 
@@ -204,7 +205,7 @@ export function createDialogService({ focus, root = document.body }) {
     const rowsAt = (i) => (i === 0 ? field : nodes[i - 1]);
 
     function paint() {
-      while (list.firstChild) list.removeChild(list.firstChild);
+      clearNode(list);
       nodes = results.map((r) => {
         if (r.create) return createChoice({ label: r.name, icon: 'add', className: 'merge-group', iconLayout: false });
         if (r.group) return createChoice({ label: `${r.name} (${r.count})`, icon: 'all', className: 'merge-group', iconLayout: false });

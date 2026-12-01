@@ -2,7 +2,7 @@ import { h } from '../dom.js';
 import { createSkeletonLine } from '../atoms/skeleton.js';
 import { createPlaceholder } from '../atoms/placeholder.js';
 import { icon } from '../icons.js';
-import { lazySrc, markShown, wasShown } from '../lazyImage.js';
+import { lazySrc, markShown, wasShown, clearNode, dropNode } from '../lazyImage.js';
 import { i18n, t } from '../../i18n/index.js';
 import { formatNumber } from '../../core/format.js';
 import { rotatePoster } from './imageRotator.js';
@@ -124,13 +124,13 @@ export function createCard(entry, type, meta = {}) {
 
   function setRating(rating) {
     const text = formatRating(rating);
-    while (ratingBadge.firstChild) ratingBadge.removeChild(ratingBadge.firstChild);
+    clearNode(ratingBadge);
     if (text) ratingBadge.append(icon('star'), h('span', { text }));
     ratingBadge.classList.toggle('visible', Boolean(text));
   }
 
   function setStatus(status) {
-    while (statusBadge.firstChild) statusBadge.removeChild(statusBadge.firstChild);
+    clearNode(statusBadge);
     // A network or a grouped Live TV channel carries its own badge, in the place of the watched one.
     // A programme of the guide (search results) has a clock.
     const shown = entry && entry.isProgramme ? 'programme' : entry && entry.isNetwork ? 'network' : entry && entry.isGroup ? 'group' : status;
@@ -179,7 +179,7 @@ export function createCard(entry, type, meta = {}) {
   function release() {
     if (released || rotation || !img) return;
     released = true;
-    img.remove();
+    dropNode(img);
     img = null;
     poster.classList.remove('has-picture');
     poster.classList.add('loading'); // the skeleton until restore() has the picture again

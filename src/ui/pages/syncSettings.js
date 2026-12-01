@@ -11,6 +11,7 @@ import { formatDateTime, formatNumber } from '../../core/format.js';
 import { log } from '../../core/logger.js';
 import { resetApp } from '../../services/resetApp.js';
 import { MIN_PASSWORD, loginAndTake } from '../../services/sync/index.js';
+import { clearNode } from '../lazyImage.js';
 
 const SECTIONS = ['providers', 'profiles', 'settings', 'trakt', 'watch', 'favorites', 'collections', 'pins', 'other'];
 
@@ -111,9 +112,9 @@ export function createSyncSubpage(ctx) {
 
   async function render() {
     const info = await sync.engine.info();
-    while (panelHost.firstChild) panelHost.removeChild(panelHost.firstChild);
-    while (list.firstChild) list.removeChild(list.firstChild);
-    while (fields.firstChild) fields.removeChild(fields.firstChild);
+    clearNode(panelHost);
+    clearNode(list);
+    clearNode(fields);
     if (!info) {
       fields.append(userField.root, passField.root);
       list.append(loginRow.el);

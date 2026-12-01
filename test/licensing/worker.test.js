@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import worker, { check, createRepo, createPayPal, finishPayment } from '../../licensing/worker/src/index.js';
+import worker, { check, createRepo, createPayPal, finishPayment, healthAllowed, sameSecret } from '../../licensing/worker/src/index.js';
 
 const KEY = 'ABCD-EFGH-JKMN';
 const env = { GITHUB_REPO: 'me/licences', GITHUB_TOKEN: 't', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PRICE: '9.99', CURRENCY: 'EUR', TRIAL_DAYS: '30', PAYPAL_SANDBOX: 'true' };
@@ -91,4 +91,19 @@ test('the worker: CORS for the app, a bad key refused', async () => {
   expect(options.headers.get('access-control-allow-origin')).toBe('*');
   const bad = await worker.fetch(new Request('https://lic.example/check', { method: 'POST', body: JSON.stringify({ key: 'x' }) }), env);
   expect(bad.status).toBe(400);
+});
+
+test('/health only with the HEALTH_TOKEN secret (without the secret it does not exist)', async () => {
+  const at = (q = '', headers = {}) => new Request(`https://lic.example/health${q}`, { headers });
+  expect(healthAllowed(at(), env)).toBe(false); // no secret set
+  const withToken = { ...env, HEALTH_TOKEN: 'long-random-text' };
+  expect(healthAllowed(at(), withToken)).toBe(false);
+  expect(healthAllowed(at('?token=wrong'), withToken)).toBe(false);
+  expect(healthAllowed(at('?token=long-random-text'), withToken)).toBe(true);
+  expect(healthAllowed(at('', { 'x-health-token': 'long-random-text' }), withToken)).toBe(true);
+  expect((await worker.fetch(at('?token=wrong'), withToken)).status).toBe(404);
+  expect((await worker.fetch(at(), env)).status).toBe(404);
+  expect(sameSecret('abc', 'abc')).toBe(true);
+  expect(sameSecret('abc', 'abd')).toBe(false);
+  expect(sameSecret('abc', 'abcd')).toBe(false);
 });

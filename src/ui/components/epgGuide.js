@@ -8,6 +8,7 @@ import { createCard } from './card.js';
 import { t, i18n } from '../../i18n/index.js';
 import { formatClockTime } from '../../core/clock.js';
 import { log } from '../../core/logger.js';
+import { clearNode, dropNode } from '../lazyImage.js';
 
 /** Minutes → pixels on the time axis (a half hour is 240 px: a 30-minute programme shows a title of ~20 letters). */
 export const PX_PER_MIN = 8;
@@ -218,7 +219,7 @@ export function createEpgGuide({ loadRows, countRows, programmes, onOpen, getTim
   );
 
   function drawRuler() {
-    while (ruler.firstChild) ruler.removeChild(ruler.firstChild);
+    clearNode(ruler);
     const format = getTimeFormat();
     for (let ms = start; ms < end; ms += HALF_HOUR) {
       const half = (ms / HALF_HOUR) % 2 === 1;
@@ -350,14 +351,14 @@ export function createEpgGuide({ loadRows, countRows, programmes, onOpen, getTim
       let node = rowNodes.get(row);
       const ready = Boolean(entries[row]) && !(segmentsOf(row)[0] || {}).loading;
       if (!node || (!node.loaded && (ready || (entries[row] && !node.entry)))) {
-        if (node) node.el.remove();
+        if (node) dropNode(node.el);
         node = buildRow(row);
         rowsEl.appendChild(node.el);
       } else node.el.style.transform = `translateY(${(row - first) * ROW_HEIGHT}px)`;
       next.set(row, node);
     }
     rowNodes.forEach((node, row) => {
-      if (!next.has(row)) node.el.remove();
+      if (!next.has(row)) dropNode(node.el);
     });
     rowNodes = next;
     paintFocus();
@@ -421,7 +422,7 @@ export function createEpgGuide({ loadRows, countRows, programmes, onOpen, getTim
     ruler.style.width = `${xOf(end, start)}px`;
     drawRuler();
     guide.clear();
-    rowNodes.forEach((node) => node.el.remove());
+    rowNodes.forEach((node) => dropNode(node.el));
     rowNodes = new Map();
     if (total) focusAt(focusRow);
     else render();
@@ -558,7 +559,7 @@ export function createEpgGuide({ loadRows, countRows, programmes, onOpen, getTim
       if (!keepRowMode) rowMode = null;
       entries.length = 0;
       pagesLoading.clear();
-      rowNodes.forEach((node) => node.el.remove());
+      rowNodes.forEach((node) => dropNode(node.el));
       rowNodes = new Map();
       total = await countRows().catch(() => 0);
       if (destroyed) return;
@@ -589,7 +590,7 @@ export function createEpgGuide({ loadRows, countRows, programmes, onOpen, getTim
     },
     reloadProgrammes() {
       guide.clear();
-      rowNodes.forEach((node) => node.el.remove());
+      rowNodes.forEach((node) => dropNode(node.el));
       rowNodes = new Map();
       render();
     },

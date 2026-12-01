@@ -16,6 +16,7 @@ import { formatClockTime } from '../../core/clock.js';
 import { FocusZone } from '../focus/FocusManager.js';
 import { ListModel } from '../focus/models.js';
 import { ensureVisible } from '../scroll.js';
+import { clearNode } from '../lazyImage.js';
 
 const PER_TYPE = 100; // results per type (the rows load their cards lazily)
 const RECENT_ZONE = 'searchRecent';
@@ -172,7 +173,7 @@ export function createSearchPage(ctx, params = {}) {
     const list = ctx.searchHistory ? await ctx.searchHistory.list().catch(() => []) : [];
     if (destroyed || mine !== token) return;
     recent = list;
-    while (recentList.firstChild) recentList.removeChild(recentList.firstChild);
+    clearNode(recentList);
     recentNodes = recent.map((text) => createListRow({ label: text }).el);
     recentNodes.forEach((node) => recentList.appendChild(node));
     recentEl.style.display = recent.length ? '' : 'none';

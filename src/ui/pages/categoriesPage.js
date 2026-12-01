@@ -15,6 +15,7 @@ import { ownCategories } from '../../services/catalogUnion.js';
 import { openProviderDb } from '../../db/providerDb.js';
 import { icon } from '../icons.js';
 import { log } from '../../core/logger.js';
+import { clearNode } from '../lazyImage.js';
 
 const ZONE_ID = 'categories';
 const MULTI_ZONE = 'categoriesMulti';
@@ -71,7 +72,7 @@ export function createCategoriesPage(ctx, params = {}) {
 
 
   function build(focusIndex = 0) {
-    while (list.firstChild) list.removeChild(list.firstChild);
+    clearNode(list);
     const typeRow = { el: createListRow({ label: t('categories.type'), value: t(TYPE_LABEL[type]) }).el, activate: chooseType };
     const catRows = categories.map((c) => {
       // Eye = shown in the app, crossed-out eye = hidden (row dimmed).
@@ -80,7 +81,7 @@ export function createCategoriesPage(ctx, params = {}) {
       const show = () => {
         const hidden = excluded.has(c.id);
         el.classList.toggle('hidden', hidden);
-        while (mark.firstChild) mark.removeChild(mark.firstChild);
+        clearNode(mark);
         mark.appendChild(icon(hidden ? 'hidden' : 'seen'));
       };
       show();

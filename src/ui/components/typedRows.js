@@ -2,6 +2,7 @@ import { h } from '../dom.js';
 import { t } from '../../i18n/index.js';
 import { focusRowAt, savedRowFocus } from '../rowFocus.js';
 import { createCarousel } from './carousel.js';
+import { clearNode } from '../lazyImage.js';
 
 const ORDER = ['collection', 'movie', 'series', 'live', 'programme', 'person', 'company'];
 /** The search page: the people and the production companies right after the films and the series. */
@@ -36,7 +37,7 @@ export function createTypedRows(ctx, { prefix, onOpen, limit = 500, hideFavorite
   function clear() {
     carousels.forEach((c) => ctx.focus.unregister(c.zone.id));
     carousels = [];
-    while (el.firstChild) el.removeChild(el.firstChild);
+    clearNode(el);
   }
 
   return {

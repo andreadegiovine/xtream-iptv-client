@@ -9,11 +9,7 @@ import { streamLabel, sourceNames } from '../streamLabel.js';
 import { decodeId, decodeCategory } from '../../services/catalogUnion.js';
 import { cssUrl } from '../cssUrl.js';
 import { isEmptySeries, markUnavailable } from '../../services/unavailable.js';
-import { scheduleId, LEAD_MS } from '../../services/scheduledViewing.js';
-import { formatClockTime } from '../../core/clock.js';
-import { formatDate } from '../../core/format.js';
-import { t, i18n } from '../../i18n/index.js';
-import { icon } from '../icons.js';
+import { t } from '../../i18n/index.js';
 import { createButton } from '../atoms/button.js';
 import { skeletonCarousel } from '../components/skeletons.js';
 import { FocusZone } from '../focus/FocusManager.js';
@@ -36,6 +32,8 @@ import { log } from '../../core/logger.js';
 
 import { flattenEpisodes, pickNextEpisode, formatRuntime, seasonsLabel, episodesLabel, detailMetaParts, castFrom, tagsFrom, seasonOptionLabel, seasonIndexOf, landingIndex } from './detail/model.js';
 import { TOPBAR_ZONE } from '../components/topbar.js';
+import { clearNode } from '../lazyImage.js';
+import { createDetailSchedule } from './detail/schedule.js';
 
 export { flattenEpisodes, pickNextEpisode, formatRuntime, seasonsLabel, episodesLabel, detailMetaParts, castFrom, tagsFrom, seasonOptionLabel, seasonIndexOf, landingIndex };
 
@@ -69,11 +67,6 @@ export function createDetailPage(ctx, params) {
   let landOn = typeof params.programme === 'number' ? params.programme : null;
   let restoredFocus = null; // { id, index } saved when the page was left (see saveState)
   let pageChoice = null; // where the page put the focus by itself (the first build): a restored focus still replaces it
-  let epgDay = null; // the past day whose programmes the schedule shows ('2026-11-10'), or null: the days, the one on and the next
-  const dayKey = (ms) => {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
 
   let backdropUrl = '';
   let posterUrl = '';
@@ -101,6 +94,23 @@ export function createDetailPage(ctx, params) {
     poster,
     h('div', { class: 'detail-body' }, titleEl, metaEl, versionEl, actionsEl, plotEl, collectionsEl, categoriesEl, tagsEl, ratingEl, directorEl, companiesEl, epgEl, episodesEl, castEl, relatedEl),
   );
+
+  // The schedule of a live channel (detail/schedule.js).
+  const schedule = createDetailSchedule({
+    ctx,
+    params,
+    host: epgEl,
+    page: {
+      entry: () => entry,
+      providerId: () => providerId,
+      selectedMember: () => selectedMember,
+      title: () => data().title,
+      landOn: () => landOn,
+      isDestroyed: () => destroyed,
+      build: () => build(),
+      play: (options) => play(options),
+    },
+  });
 
   const data = () => ({
     title: (meta && meta.title) || (entry && entry.name) || '',
@@ -253,7 +263,7 @@ export function createDetailPage(ctx, params) {
   /** Icon-only button row (play / resume) with its own horizontal zone. */
   function createActions(buttons, initial) {
     const nodes = buttons.map((b) => createIconButton({ icon: b.icon, label: b.label, active: b.active }));
-    while (actionsEl.firstChild) actionsEl.removeChild(actionsEl.firstChild);
+    clearNode(actionsEl);
     nodes.forEach((n) => actionsEl.appendChild(n));
     if (buttons.note) actionsEl.appendChild(h('span', { class: 'detail-note', text: buttons.note }));
     const zone = new FocusZone({
@@ -321,7 +331,7 @@ export function createDetailPage(ctx, params) {
   }
 
   function clear(node) {
-    while (node.firstChild) node.removeChild(node.firstChild);
+    clearNode(node);
   }
 
   /** Genres as [{ id, name }]: provider and TMDB spellings merged into the sidebar's keys, all clickable. */
@@ -691,7 +701,7 @@ export function createDetailPage(ctx, params) {
     else clear(actionsEl);
 
     renderCategories(next);
-    renderEpg(next);
+    schedule.render(next);
     renderEpisodes(next, episodes);
     renderCast(next);
     renderRelated(next);
@@ -882,196 +892,10 @@ export function createDetailPage(ctx, params) {
       if (destroyed) return;
       build();
     }
-    if (entry.type === 'live' && ctx.epg) loadEpg();
+    if (entry.type === 'live' && ctx.epg) schedule.load();
   }
 
   /** The programmes of the next 24 hours (same data as the guide grid) and the ones whose viewing is scheduled. */
-  let epgList = [];
-  let scheduledIds = new Set();
-  const programmeItem = (p) => ({ providerId, entryKey: entry.key, entryName: entry.name, channelId: entry.epgChannelId, title: p.title, start: p.start, stop: p.stop });
-
-  async function refreshScheduled() {
-    const list = ctx.schedules ? await ctx.schedules.list(providerId) : [];
-    scheduledIds = new Set(list.map(scheduleId));
-  }
-
-  async function loadEpg() {
-    try {
-      // Catch-up: with the provider keeping the channel's past, its past programmes are listed by day above the one on (as far back as kept).
-      epgList = ctx.epg.around ? await ctx.epg.around(entry.epgChannelId, entry.archive || 0) : await ctx.epg.upcoming(entry.epgChannelId);
-      await refreshScheduled();
-      if (destroyed || !epgList.length) return;
-      // Opened from the guide on a past programme: the list of its day, the focus on it.
-      if (landOn !== null && epgDay === null) {
-        const chosen = epgList.find((p) => p.start === landOn);
-        if (chosen && chosen.stop <= Date.now()) epgDay = dayKey(chosen.start);
-      }
-      build();
-    } catch (err) {
-      log.warn('EPG failed', err && err.message);
-    }
-  }
-
-  /**
-   * The schedule: one row per past day kept by the provider (catch-up), oldest first, then the programme on and the next ones. OK on a day
-   * shows its programmes ("Schedule 10/11/2026"; Back comes back to the day); OK on a programme opens its actions.
-   */
-  function epgItems(at) {
-    if (epgDay !== null) return epgList.filter((p) => p.stop <= at && dayKey(p.start) === epgDay).map((p) => ({ p }));
-    const days = [];
-    epgList.forEach((p) => {
-      if (p.stop > at) return;
-      const key = dayKey(p.start);
-      if (!days.some((d) => d.day === key)) days.push({ day: key, start: p.start });
-    });
-    return days.concat(epgList.filter((p) => p.stop > at).map((p) => ({ p })));
-  }
-
-  function openDay(key) {
-    epgDay = key;
-    build();
-    ctx.focus.focus('detailEpg', 0); // the first programme of the day
-  }
-
-  /** Back on a day's programmes: the schedule again, the focus on that day. */
-  function closeDay() {
-    const key = epgDay;
-    epgDay = null;
-    build();
-    const index = epgItems(Date.now()).findIndex((item) => item.day === key);
-    ctx.focus.focus('detailEpg', Math.max(0, index));
-  }
-
-  /** The programme list as a focusable list: OK opens its actions (schedule the viewing, or cancel it). */
-  function renderEpg(next) {
-    clear(epgEl);
-    if (!epgList.length) return;
-    const at = Date.now();
-    const items = epgItems(at);
-    if (!items.length) {
-      epgDay = null;
-      renderEpg(next);
-      return;
-    }
-    const firstDay = epgDay !== null ? items[0].p.start : 0;
-    epgEl.appendChild(createHeading({ text: epgDay !== null ? t('detail.epgDay', { date: formatDate(firstDay, i18n.getLocale()) }) : t('detail.epg') }));
-    const nodes = items.map((item) => {
-      if (item.day) {
-        return h(
-          'div',
-          { class: 'epg-row epg-day past' },
-          h('span', { class: 'epg-time', text: new Date(item.start).toLocaleDateString(i18n.getLocale(), { weekday: 'short' }) }),
-          h('span', { class: 'epg-title', text: formatDate(item.start, i18n.getLocale()) }),
-          icon('chevronRight', 'epg-day-open'),
-        );
-      }
-      const p = item.p;
-      return h(
-        'div',
-        { class: `epg-row${p.start <= at && p.stop > at ? ' now' : ''}${p.stop <= at ? ' past' : ''}` },
-        h('span', { class: 'epg-time', text: epgDay !== null ? formatClockTime(new Date(p.start), 'auto', i18n.getLocale()) : programmeTime(p.start, at) }),
-        h('span', { class: 'epg-title', text: p.title }),
-        scheduledIds.has(scheduleId(programmeItem(p))) ? icon('scheduled', 'epg-scheduled') : null,
-      );
-    });
-    nodes.forEach((node) => epgEl.appendChild(node));
-    const zone = new FocusZone({
-      id: 'detailEpg',
-      nodes: () => nodes,
-      model: new ListModel({ orientation: 'vertical', getCount: () => nodes.length }),
-      onFocus: (i) => {
-        nodes[i].classList.add('focused');
-        ensureVisible(nodes[i], { margin: 120 });
-      },
-      onBlur: (i) => nodes[i] && nodes[i].classList.remove('focused'),
-      onActivate: (i) => {
-        const item = items[i];
-        if (!item) return undefined;
-        if (item.day) return openDay(item.day);
-        return programmeActions(item.p).catch((err) => log.warn('Programme action failed', err && err.message));
-      },
-    });
-    // The focus enters the list on the programme opened from the guide (past or future), otherwise on the one on now (after the days);
-    // a day's list starts on its first programme.
-    const programmes = items.filter((item) => item.p).map((item) => item.p);
-    const offset = items.length - programmes.length;
-    if (landOn !== null) zone.index = offset + landingIndex(programmes, landOn);
-    else zone.index = epgDay !== null ? 0 : offset + landingIndex(programmes, at);
-    next.push({ id: 'detailEpg', zone });
-  }
-
-  /** "21:00", or "Mon 21:00" for a programme of another day (the list goes back days with catch-up). */
-  function programmeTime(start, at) {
-    const time = formatClockTime(new Date(start), 'auto', i18n.getLocale());
-    if (new Date(start).toDateString() === new Date(at).toDateString()) return time;
-    return `${new Date(start).toLocaleDateString(i18n.getLocale(), { weekday: 'short' })} ${time}`;
-  }
-
-  /** The stream whose provider keeps a programme started at `start` (the version chosen first), or null. */
-  function archiveStreamId(start, at) {
-    const keeps = (days) => days > 0 && at - start < days * 24 * 3600 * 1000;
-    const members = entry.members || [];
-    if (selectedMember && keeps(selectedMember.archive)) return selectedMember.id;
-    const member = members.find((m) => keeps(m.archive));
-    if (member) return member.id;
-    return !members.length && keeps(entry.archive) ? entry.defaultId : null;
-  }
-
-  async function programmeActions(p) {
-    // A programme on now: OK plays the channel, as the play button does.
-    const at = Date.now();
-    if (p.start <= at && p.stop > at) {
-      play({ restart: true });
-      return;
-    }
-    // A past programme: from the provider's archive (catch-up), when it keeps it.
-    if (p.stop <= at) {
-      const id = archiveStreamId(p.start, at);
-      if (!id) {
-        ctx.notices.info(t('detail.catchupMissing'), { key: 'catchup' });
-        return;
-      }
-      ctx.router.push('player', {
-        type: 'live',
-        catchup: { start: p.start, stop: p.stop, channel: data().title },
-        entryKey: entry.key,
-        title: p.title,
-        icon: entry.icon,
-        playlist: [{ id, ext: '', title: '' }],
-        index: 0,
-        epgChannelId: entry.epgChannelId,
-        section: params.section,
-      });
-      return;
-    }
-    if (!ctx.schedules) return;
-    const item = programmeItem(p);
-    const scheduled = scheduledIds.has(scheduleId(item));
-    if (!scheduled && p.start <= Date.now() + LEAD_MS) {
-      ctx.notices.info(t('schedule.started'), { key: 'schedule' });
-      return;
-    }
-    const option = scheduled ? { label: t('schedule.cancel'), value: 'cancel', icon: 'unschedule' } : { label: t('schedule.add'), value: 'add', icon: 'schedule' };
-    const value = await ctx.dialogs.choose({ title: t('detail.actions'), options: [option] });
-    if (!value || destroyed) return;
-    try {
-      if (value === 'add') {
-        await ctx.schedules.add(item);
-        ctx.notices.success(t('schedule.added'), { key: 'schedule' });
-        // The first time: the permissions of the system's alerts (notifications, exact alarms), where the platform has them.
-        if (ctx.scheduleAlerts) await ctx.scheduleAlerts.prepare();
-      } else {
-        await ctx.schedules.remove(item);
-        ctx.notices.info(t('schedule.removed'), { key: 'schedule' });
-      }
-    } catch (err) {
-      if (err && err.code === 'CONFLICT') ctx.notices.error(t('schedule.conflict'), { key: 'schedule' });
-      else throw err;
-    }
-    await refreshScheduled();
-    if (!destroyed) build(); // the icon appears / goes, the focus stays on the programme
-  }
-
   return {
     /** Down from the top bar: the first row of the page (the actions), where its focus was. */
     enterFromBar: () => rows.length > 0 && ctx.focus.focus(rows[0].id),
@@ -1085,18 +909,11 @@ export function createDetailPage(ctx, params) {
       rows = [];
     },
     /** Back on a day's programmes: the schedule of the channel again (a second Back leaves the page). */
-    onBack() {
-      if (epgDay === null) return false;
-      closeDay();
-      return true;
-    },
+    onBack: () => schedule.onBack(),
     /** Where the focus was (a card of a row, a button), to land on it again when the page comes back; the day the schedule showed. */
-    saveState: () => ({ focus: savedRowFocus(ctx.focus, rows.map((r) => r.id)), epgDay }),
+    saveState: () => ({ focus: savedRowFocus(ctx.focus, rows.map((r) => r.id)), epgDay: schedule.day() }),
     restoreState(state) {
-      if (state && state.epgDay && state.epgDay !== epgDay) {
-        epgDay = state.epgDay;
-        if (epgList.length) build();
-      }
+      schedule.restoreDay(state && state.epgDay);
       restoredFocus = (state && state.focus) || null;
       if (!restoredFocus) return;
       const row = rows.find((r) => r.id === restoredFocus.id);

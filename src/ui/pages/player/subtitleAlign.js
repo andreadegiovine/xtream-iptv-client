@@ -6,6 +6,7 @@ import { cueAt } from '../../../services/openSubtitles.js';
 import { fitAlignment, toVideo, toCue } from '../../../services/subtitleAlign.js';
 import { createButton } from '../../atoms/button.js';
 import { createListRow } from '../../atoms/listRow.js';
+import { clearNode } from '../../lazyImage.js';
 
 /** The two zoomed bars show this much of the video around the cursor (the main progress bar stays as it is). */
 export const WINDOW_MS = 120000;
@@ -127,7 +128,7 @@ export function createSubtitleAligner({ root, cues, timing: startTiming, points:
   let pointRows = []; // [{ el, edit, remove }]
 
   function renderPoints() {
-    while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+    clearNode(listEl);
     pointRows = points.map((p, i) => {
       // Icon buttons with their tooltip, as everywhere: Edit, and Remove as the remove buttons of Settings.
       const edit = createButton({ label: t('align.edit'), icon: 'edit', iconOnly: true, className: 'panel-button align-small', tipDir: 'down' });
@@ -152,7 +153,7 @@ export function createSubtitleAligner({ root, cues, timing: startTiming, points:
     const win = playing && playWindow ? playWindow : dragWindow || zoomWindow(confirmed && anchor !== null ? anchor : cueVideo, durationMs());
     fromEl.textContent = formatClock(win.start / 1000);
     toEl.textContent = formatClock(win.end / 1000);
-    while (subsTrack.firstChild) subsTrack.removeChild(subsTrack.firstChild);
+    clearNode(subsTrack);
     let drawn = 0;
     for (let i = 0; i < cues.length && drawn < MAX_SEGMENTS; i += 1) {
       const from = toVideo(cues[i].start, timing);

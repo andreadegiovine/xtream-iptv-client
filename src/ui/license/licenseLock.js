@@ -3,14 +3,22 @@ import { t } from '../../i18n/index.js';
 import { Action } from '../../core/input.js';
 import { createButton } from '../atoms/button.js';
 import { createQrSvg } from '../components/codePrompt.js';
+import { clearNode } from '../lazyImage.js';
 
-const POLL_MS = 20000; // while on screen the service is asked again: the app unlocks by itself once the payment arrives
+// While on screen the service is asked again, so the app unlocks by itself once the payment arrives: often while someone is there (the
+// screen just shown, a key pressed: the QR code is being paid), seldom after (a TV left on the lock screen would ask for ever).
+export const FAST_POLL_MS = 20000;
+export const SLOW_POLL_MS = 5 * 60 * 1000;
+export const FAST_WINDOW_MS = 10 * 60 * 1000;
+
+/** The wait before the next check: `since` ms after the screen was shown or a key was last pressed. */
+export const pollDelay = (since) => (since < FAST_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS);
 
 /**
  * The screen of a trial build whose trial has ended (or that could never be checked): over everything, with the QR code of the payment
  * page of this device, its id, "Check again" and "Exit". Every key goes to it while it is shown.
  */
-export function createLicenseLock({ licensing, exit, onUnlock = () => undefined }) {
+export function createLicenseLock({ licensing, exit, onUnlock = () => undefined, now = () => Date.now() }) {
   const title = h('h1', { class: 'license-lock-title' });
   const text = h('p', { class: 'license-lock-text' });
   const qrBox = h('div', { class: 'license-lock-qr' });
@@ -24,6 +32,27 @@ export function createLicenseLock({ licensing, exit, onUnlock = () => undefined 
   let focused = 0;
   let timer = null;
   let busy = false;
+  let activeAt = 0; // when the screen was shown or a key was last pressed
+
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      recheck()
+        .catch(() => undefined)
+        .then(() => {
+          if (shown) schedule();
+        });
+    }, pollDelay(now() - activeAt));
+  }
+
+  /** Someone is in front of the screen: back to frequent checks (one at once if they had slowed down). */
+  function wake() {
+    const slowed = now() - activeAt >= FAST_WINDOW_MS;
+    activeAt = now();
+    if (!shown) return;
+    if (slowed) recheck().catch(() => undefined);
+    schedule();
+  }
 
   function paint() {
     buttons.forEach((b, i) => b.classList.toggle('focused', i === focused));
@@ -45,6 +74,7 @@ export function createLicenseLock({ licensing, exit, onUnlock = () => undefined 
   buttons.forEach((b, i) =>
     b.addEventListener('click', (event) => {
       event.preventDefault();
+      wake();
       focused = i;
       paint();
       run(i);
@@ -57,7 +87,7 @@ export function createLicenseLock({ licensing, exit, onUnlock = () => undefined 
     text.textContent = t(offline ? 'license.offlineText' : 'license.expiredText');
     idEl.textContent = `${t('license.deviceId')}: ${status.key}`;
     const url = await licensing.payUrl();
-    while (qrBox.firstChild) qrBox.removeChild(qrBox.firstChild);
+    clearNode(qrBox);
     const qr = offline ? null : createQrSvg(url);
     if (qr) qrBox.appendChild(qr);
     qrBox.style.display = qr ? '' : 'none';
@@ -66,8 +96,8 @@ export function createLicenseLock({ licensing, exit, onUnlock = () => undefined 
       shown = true;
       focused = 0;
       el.style.display = '';
-      clearInterval(timer);
-      timer = setInterval(() => recheck().catch(() => undefined), POLL_MS);
+      activeAt = now();
+      schedule();
     }
     paint();
   }
@@ -76,7 +106,8 @@ export function createLicenseLock({ licensing, exit, onUnlock = () => undefined 
     if (!shown) return;
     shown = false;
     el.style.display = 'none';
-    clearInterval(timer);
+    clearTimeout(timer);
+    timer = null;
     onUnlock();
   }
 
@@ -87,6 +118,7 @@ export function createLicenseLock({ licensing, exit, onUnlock = () => undefined 
     isShown: () => shown,
     /** Every key while shown: left / right between the buttons, OK presses, Back exits the app. */
     handle(action) {
+      wake();
       if (action === Action.LEFT || action === Action.UP) focused = 0;
       else if (action === Action.RIGHT || action === Action.DOWN) focused = 1;
       else if (action === Action.ENTER) run(focused);

@@ -15,6 +15,7 @@ import { addToCollection } from '../components/collectionFlows.js';
 import { getEntry, visibleKeys } from '../../services/catalogQuery.js';
 import { rebuildLive } from '../../services/rebuildLive.js';
 import { log } from '../../core/logger.js';
+import { clearNode } from '../lazyImage.js';
 
 /** Streams behind a Live TV card: all the versions of a group, or the channel itself. */
 export const streamIdsOf = (entry) => (entry.isGroup ? entry.memberIds || (entry.members || []).map((m) => m.id) : [entry.defaultId]);
@@ -39,7 +40,7 @@ export function createNetworkPage(ctx, params) {
   const el = h('section', { class: 'page detail network loading' }, poster, h('div', { class: 'detail-body' }, titleEl, metaEl, actionsEl, itemsEl));
 
   const clear = (node) => {
-    while (node.firstChild) node.removeChild(node.firstChild);
+    clearNode(node);
   };
 
   function setRows(next) {

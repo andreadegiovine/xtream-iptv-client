@@ -16,6 +16,7 @@ import { createImageRotator } from '../components/imageRotator.js';
 import { getEntry, entryGenres } from '../../services/catalogQuery.js';
 import { collectionGenres, collectionKey } from '../../services/collections.js';
 import { log } from '../../core/logger.js';
+import { clearNode } from '../lazyImage.js';
 
 /** "3 elementi · 2 generi" is built from these two; the line under the title. */
 export const collectionCount = (count) => t('collections.items', { count });
@@ -47,7 +48,7 @@ export function createCollectionPage(ctx, params) {
   const backdropRotator = createImageRotator({ host: backdrop });
 
   const clear = (node) => {
-    while (node.firstChild) node.removeChild(node.firstChild);
+    clearNode(node);
   };
 
   function setRows(next) {

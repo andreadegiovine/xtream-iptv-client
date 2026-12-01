@@ -11,6 +11,7 @@ import { createSkeletonCard } from '../components/card.js';
 import { getEntry, pageEntries } from '../../services/catalogQuery.js';
 import { log } from '../../core/logger.js';
 import { TOPBAR_ZONE } from '../components/topbar.js';
+import { clearNode } from '../lazyImage.js';
 
 const ROW_LIMIT = 200; // a home row ends here, however long the catalog
 const SUGGESTION_LIMIT = 500; // every suggestion found (the rows load lazily)
@@ -51,7 +52,7 @@ export function createHomePage(ctx, params = {}) {
   function clearRows() {
     carousels.forEach((c) => ctx.focus.unregister(c.zone.id));
     carousels = [];
-    while (rowsEl.firstChild) rowsEl.removeChild(rowsEl.firstChild);
+    clearNode(rowsEl);
   }
 
   function enrich(carousel) {

@@ -6,6 +6,7 @@ import { createTableRow } from '../atoms/tableRow.js';
 import { createListRow } from '../atoms/listRow.js';
 import { createQrSvg } from '../components/codePrompt.js';
 import { countdownParts } from '../../services/licensing.js';
+import { clearNode } from '../lazyImage.js';
 
 /** "12 days and 4 hours left" (under a day: hours and minutes), "Ended", or "Not checked yet". */
 export function countdownText(status) {
@@ -42,11 +43,11 @@ export function createActivationSubpage(ctx) {
 
   async function render(status) {
     const st = status || (await licensing.refresh());
-    while (panelHost.firstChild) panelHost.removeChild(panelHost.firstChild);
+    clearNode(panelHost);
     const rows = [createTableRow({ name: t('license.deviceId'), statusText: st.key }).el, createTableRow({ name: t('license.trial'), statusText: countdownText(st) }).el];
     panelHost.appendChild(createPanel({ title: t('license.title'), rows }).el);
     const url = await licensing.payUrl();
-    while (qrBox.firstChild) qrBox.removeChild(qrBox.firstChild);
+    clearNode(qrBox);
     const qr = createQrSvg(url);
     if (qr) qrBox.appendChild(qr);
     urlEl.textContent = url;

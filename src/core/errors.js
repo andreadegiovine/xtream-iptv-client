@@ -10,6 +10,7 @@ export const ErrorCode = Object.freeze({
   MAX_CONNECTIONS: 'MAX_CONNECTIONS',
   PLAYER: 'PLAYER',
   STORAGE: 'STORAGE',
+  STORAGE_FULL: 'STORAGE_FULL',
   ABORTED: 'ABORTED',
   UNKNOWN: 'UNKNOWN',
 });
@@ -32,6 +33,7 @@ const META = {
   MAX_CONNECTIONS: [Severity.RECOVERABLE, true],
   PLAYER: [Severity.RECOVERABLE, true],
   STORAGE: [Severity.RECOVERABLE, false],
+  STORAGE_FULL: [Severity.RECOVERABLE, false],
   ABORTED: [Severity.SILENT, false],
   UNKNOWN: [Severity.RECOVERABLE, false],
 };
@@ -54,7 +56,15 @@ export class AppError extends Error {
   }
 }
 
+/** The browser refused a write because the space of the app is used up (IndexedDB, Cache, localStorage). */
+export function isQuotaError(err) {
+  if (!err) return false;
+  const inner = err.cause && err.cause !== err ? err.cause : null;
+  return err.name === 'QuotaExceededError' || err.code === 22 || /quota/i.test(String(err.message || '')) || Boolean(inner && isQuotaError(inner));
+}
+
 export function toAppError(err) {
   if (err instanceof AppError) return err;
+  if (isQuotaError(err)) return new AppError(ErrorCode.STORAGE_FULL, err && err.message, { cause: err });
   return new AppError(ErrorCode.UNKNOWN, err && err.message, { cause: err });
 }

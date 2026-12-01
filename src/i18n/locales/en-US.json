@@ -65,6 +65,7 @@
   "error.MAX_CONNECTIONS": "The provider's connection limit has been reached.",
   "error.PLAYER": "The stream cannot be played.",
   "error.STORAGE": "Local storage is not available.",
+  "error.STORAGE_FULL": "The device's space for the app is full: delete data you do not need (the TMDB metadata, the TV guide, a provider you no longer use). Settings › Device shows the space used.",
   "error.ABORTED": "Cancelled.",
   "error.UNKNOWN": "Something went wrong.",
   "exit.title": "Exit Xtream IPTV?",

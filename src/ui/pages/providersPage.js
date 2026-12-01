@@ -14,6 +14,7 @@ import { ensureVisible } from '../scroll.js';
 import { log } from '../../core/logger.js';
 import { openProviderDialog } from './providerSetupPage.js';
 import { standardNavigation } from './templates.js';
+import { clearNode } from '../lazyImage.js';
 
 const ZONE_ID = 'providers';
 export const ProviderAction = Object.freeze({ USE: 'use', CATEGORIES: 'categories', EDIT: 'edit', REMOVE: 'remove', ADD: 'add', REFRESH_LISTS: 'refreshLists', REMOVE_LISTS: 'removeLists' });
@@ -134,7 +135,7 @@ export function createProvidersPage(ctx, params = {}) {
         const iconName = { [ProviderAction.CATEGORIES]: 'categories', [ProviderAction.EDIT]: 'edit', [ProviderAction.REMOVE]: 'remove' }[cell.action];
         return createButton({ label: t(`providers.${cell.action}`), icon: iconName, iconOnly: true, ariaLabel: t(`providers.${cell.action}`), variant: cell.action === ProviderAction.REMOVE ? 'danger' : '', className: 'provider-action' });
       });
-      while (list.firstChild) list.removeChild(list.firstChild);
+      clearNode(list);
       providers.forEach((provider) => {
         const on = activeIds.includes(provider.id);
         const mine = cells.map((c, i) => ({ c, i })).filter(({ c }) => c.provider === provider);

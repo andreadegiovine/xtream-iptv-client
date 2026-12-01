@@ -137,7 +137,8 @@ platforms/desktop/
 - Build: `npm run build:desktop`; `npm run desktop` opens it in Electron from the repository. `desktop` job of the release, one per system
   (Linux on ubuntu, Windows on windows, macOS on macos): `xtream-iptv-<version>_linux-x64.AppImage` / `.deb`,
   `_windows-x64.exe`, `_macos-x64.dmg`, `_macos-arm64.dmg`, each with its `.sha256`.
-- **Network:** the page runs with `webSecurity` disabled (no CORS, no blocking of http content), like a TV app. The page
+- **Network:** the page keeps `webSecurity` on: CORS headers are added by the main process to the answers that have none (the IPTV
+  servers) and plain http is allowed (`allowRunningInsecureContent`), like a TV app. The page
   comes only from the app files: navigation to other addresses is blocked and `window.open` goes to the system browser.
 - **Video:** Chromium's `<video>` with hls.js (HLS) and mpegts.js (MPEG-TS). The TV builds do not contain these two modules
   (`__JS_DEMUX__`). Limits: MKV and AC3/E-AC3 audio are not supported by Chromium (MKV films that do not start, channels without audio);

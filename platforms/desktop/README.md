@@ -63,7 +63,7 @@ Only one instance of the app runs at a time.
 
 ## Notes
 
-- **Network:** the page runs with `webSecurity` disabled (no CORS, http content allowed), like a TV app. It loads only the app's own files (served as `app://xtream/`);
+- **Network:** the page keeps `webSecurity` on: the main process adds CORS headers to the answers that have none (the IPTV servers) and answers their refused preflights, and `allowRunningInsecureContent` lets plain http servers in, like a TV app. It loads only the app's own files (served as `app://xtream/`);
   navigation to other addresses is blocked and links open in the system browser. Trailers open in the system browser.
 - **Video:** Chromium's `<video>` with hls.js (HLS) and mpegts.js (MPEG-TS). **MKV files and AC3 / E-AC3 audio are not supported by Chromium**: some films do not start and some
   channels have no audio. A native player (mpv / libVLC) would solve it and may come later.

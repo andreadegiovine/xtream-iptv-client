@@ -9,6 +9,7 @@ import { MediaType } from '../../services/mediaType.js';
 import { formatNumber, formatDateTime, formatSeconds } from '../../core/format.js';
 import { collectDeviceInfo, formatBytes } from '../../services/deviceInfo.js';
 import { estimateStoresBytes, CATALOG_STORES, DERIVED_STORES } from '../../services/dbSize.js';
+import { clearNode } from '../lazyImage.js';
 
 const TYPES = [MediaType.MOVIE, MediaType.SERIES, MediaType.LIVE];
 const LABEL_KEY = { movie: 'nav.movies', series: 'nav.series', live: 'nav.live' };
@@ -413,7 +414,7 @@ export function createDevicePanel(ctx) {
     } catch {
       sizes = null;
     }
-    while (body.firstChild) body.removeChild(body.firstChild);
+    clearNode(body);
     rows.forEach((row) => body.appendChild(line(row.label, row.value)));
     if (sizes) {
       body.appendChild(line(t('device.dbCatalog'), `≈ ${formatBytes(sizes.catalog)}`));
@@ -435,7 +436,7 @@ export function createOperationsPanel(ctx) {
   let unsubscribe = null;
 
   function render() {
-    while (body.firstChild) body.removeChild(body.firstChild);
+    clearNode(body);
     const list = ctx.operations.list();
     el.style.display = list.length ? '' : 'none'; // nothing runs: the table is not shown
     api.rows = list.map((op) => {

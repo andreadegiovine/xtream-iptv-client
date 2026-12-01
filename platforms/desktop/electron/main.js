@@ -3,14 +3,15 @@
  * IndexedDB have a normal origin) in a normal, resizable window (the player has a button for full screen, F11 does the same), with the
  * 1920x1080 interface scaled to the window.
  *
- * Network: the Xtream servers send no CORS headers and are often plain http, so the page runs with webSecurity off (no CORS, no mixed
- * content block), as a TV app does. The page only ever comes from the app's own files: navigation elsewhere is blocked and window.open
- * (trailers, links) goes to the system browser.
+ * Network: the Xtream servers send no CORS headers and are often plain http. The page keeps the browser's web security: the answers
+ * without CORS headers get them here (allowCors), and plain http is allowed from the app's own page (allowRunningInsecureContent), as a
+ * TV app does. The page only ever comes from the app's own files: navigation elsewhere is blocked and window.open (trailers, links) goes
+ * to the system browser.
  */
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, protocol, net, shell, screen, ipcMain, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, screen, ipcMain, powerSaveBlocker, session } = require('electron');
 
 const SCHEME = 'app';
 const ORIGIN = `${SCHEME}://xtream`;
@@ -54,6 +55,31 @@ ipcMain.handle('slots:remove', async (event, slot) => {
   return true;
 });
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': ['*'],
+  'Access-Control-Allow-Headers': ['*'],
+  'Access-Control-Allow-Methods': ['GET, POST, HEAD, OPTIONS'],
+  'Access-Control-Expose-Headers': ['*'],
+};
+
+/**
+ * The IPTV servers send no CORS headers: every http(s) answer without them gets them (an answer that has its own, TMDB's or GitHub's,
+ * is left as it is), and a preflight (OPTIONS) that such a server refuses is answered for it.
+ */
+function allowCors(target) {
+  target.webRequest.onHeadersReceived((details, callback) => {
+    const headers = details.responseHeaders || {};
+    const own = Object.keys(headers).some((name) => name.toLowerCase() === 'access-control-allow-origin');
+    if (own || !/^https?:/i.test(details.url)) {
+      callback({ responseHeaders: headers });
+      return;
+    }
+    const responseHeaders = { ...headers, ...CORS_HEADERS };
+    if (details.method === 'OPTIONS') callback({ responseHeaders, statusLine: 'HTTP/1.1 204 No Content' });
+    else callback({ responseHeaders });
+  });
+}
+
 function createWindow() {
   // A 16:9 window, 1280x720 at most as large as 85% of the work area (the interface scales with it).
   const area = screen.getPrimaryDisplay().workAreaSize;
@@ -69,7 +95,7 @@ function createWindow() {
     autoHideMenuBar: true,
     icon: path.join(ROOT, 'icon.png'),
     // AudioVideoTracks: `video.audioTracks` (off by default in Chromium), so the player lists the audio tracks of a file and switches them.
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: false, enableBlinkFeatures: 'AudioVideoTracks' },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, allowRunningInsecureContent: true, enableBlinkFeatures: 'AudioVideoTracks' },
   });
   win.removeMenu();
   // The interface is drawn for 1920x1080: the zoom makes it fit the window (and the screen in full screen).
@@ -179,6 +205,7 @@ else {
   });
   app.whenReady().then(() => {
     protocol.handle(SCHEME, serveFile);
+    allowCors(session.defaultSession);
     createWindow();
     app.on('activate', () => {
       if (!BrowserWindow.getAllWindows().length) createWindow();

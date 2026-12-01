@@ -89,3 +89,36 @@ test('without IntersectionObserver the picture is set at once', () => {
   lazySrc(img, 'http://x/b.jpg');
   expect(img.getAttribute('src')).toBe('http://x/b.jpg');
 });
+
+test('a page that goes lets its pictures go: no longer watched, observers of its scroll containers disconnected, addresses removed', () => {
+  const { lazySrc, clearNode, dropNode } = require('../../src/ui/lazyImage.js');
+  const host = document.createElement('div');
+  const page = document.createElement('section');
+  page.className = 'page';
+  const track = document.createElement('div');
+  track.className = 'carousel-track';
+  const imgs = [0, 1, 2].map(() => document.createElement('img'));
+  imgs.forEach((img) => track.appendChild(img));
+  page.appendChild(track);
+  host.appendChild(page);
+  document.body.appendChild(host);
+  imgs.forEach((img, i) => lazySrc(img, `http://x/${i}.jpg`));
+  const [near] = observers;
+  imgs.forEach((img) => near.callback([{ target: img, isIntersecting: true }]));
+  expect(imgs.every((img) => img.getAttribute('src'))).toBe(true);
+  expect(near.targets.size).toBe(3);
+  clearNode(host);
+  expect(host.childNodes.length).toBe(0);
+  expect(imgs.every((img) => img.getAttribute('src') === null)).toBe(true);
+  expect(near.targets.size).toBe(0);
+  // dropNode: one node out of the page, with the same release.
+  const card = document.createElement('div');
+  const img = document.createElement('img');
+  card.appendChild(img);
+  document.body.appendChild(card);
+  lazySrc(img, 'http://x/9.jpg');
+  observers[observers.length - 2].callback([{ target: img, isIntersecting: true }]);
+  dropNode(card);
+  expect(card.parentNode).toBeNull();
+  expect(img.getAttribute('src')).toBeNull();
+});

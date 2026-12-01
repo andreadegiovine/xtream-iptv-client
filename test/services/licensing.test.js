@@ -54,6 +54,28 @@ test('never checked: a few days of grace, then a check is needed (not a payment)
   expect(status).toMatchObject({ state: 'expired', offline: true });
 });
 
+test('a clock set back while the service cannot be reached does not give the trial back', async () => {
+  let clock = 2000 * DAY;
+  const store = memoryStore();
+  const online = createLicensing({ store, deviceId: async () => 'tv-9', url: 'https://lic.example', fetchImpl: answer({ active: false, endsAt: clock + 30 * DAY, now: clock }), now: () => clock });
+  await online.check();
+  const offline = createLicensing({ store, deviceId: async () => 'tv-9', url: 'https://lic.example', fetchImpl: jest.fn(async () => { throw new Error('blocked'); }), now: () => clock });
+  clock += 29 * DAY;
+  expect((await offline.refresh()).state).toBe('trial');
+  clock += 2 * DAY;
+  expect((await offline.check()).state).toBe('expired');
+  clock -= 20 * DAY; // set back
+  expect((await offline.check()).state).toBe('expired');
+  expect((await offline.refresh()).state).toBe('expired');
+  // The service's answer still wins: the end it gives is counted on its clock.
+  expect(statusOf({ key: 'K', endsAt: 100 * DAY, skew: 0, seenAt: 50 * DAY }, 'K', 10 * DAY).left).toBe(50 * DAY);
+});
+
+test('never checked: a clock set back does not give the grace back', () => {
+  const saved = { key: 'K', firstSeen: 1000 * DAY, seenAt: 1000 * DAY + OFFLINE_GRACE_MS };
+  expect(statusOf(saved, 'K', 999 * DAY)).toMatchObject({ state: 'expired', offline: true });
+});
+
 test('a browser without a system id: a random id kept in its storage', async () => {
   const kept = {};
   const storage = { getItem: (k) => kept[k] || null, setItem: (k, v) => { kept[k] = v; } };

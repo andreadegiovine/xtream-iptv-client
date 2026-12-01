@@ -36,6 +36,7 @@ import { MAIN_ID } from '../../services/profiles.js';
 import { sidebarNavigation } from './templates.js';
 import { createSyncSubpage } from './syncSettings.js';
 import { createActivationSubpage } from '../license/activationSettings.js';
+import { clearNode } from '../lazyImage.js';
 
 const ZONE_ID = 'settings';
 const NAV_ZONE = 'settingsNav';
@@ -529,7 +530,7 @@ export function createSettingsPage(ctx) {
   };
   const versionHint = h('div', { class: 'settings-version' });
   const renderVersion = () => {
-    while (versionHint.firstChild) versionHint.removeChild(versionHint.firstChild);
+    clearNode(versionHint);
     versionLines().forEach((line, i) => versionHint.appendChild(h('div', { class: i === 0 ? 'settings-version-number' : 'settings-version-line', text: line })));
   };
   renderVersion();
@@ -670,7 +671,7 @@ export function createSettingsPage(ctx) {
     if (all.length) rows.push({ el: createListRow({ label: t('profiles.switch') }).el, refresh: async () => undefined, activate: async () => { await ctx.switchProfile(); } });
     if (isAdmin) rows.push({ el: createListRow({ label: t('profiles.add') }).el, refresh: async () => undefined, activate: async () => { await addProfile(); await renderProfiles(); } });
     profileRows.splice(0, profileRows.length, ...rows);
-    while (profilesList.firstChild) profilesList.removeChild(profilesList.firstChild);
+    clearNode(profilesList);
     rows.forEach((row) => profilesList.appendChild(row.el));
     if (ctx.focus.activeId === ZONE_ID && keepRow) keepRow();
   }

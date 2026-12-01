@@ -58,6 +58,53 @@ function sweep() {
   });
 }
 
+/**
+ * Lets go of the pictures inside `node`, which is leaving the page for good (a page destroyed, a list emptied): they are no longer
+ * watched, the observers of the scroll containers inside it are disconnected and every picture gives its address back. A picture taken
+ * out of the document with its address still set (above all one still loading) keeps its whole page alive in Chromium: without this,
+ * every page visited stayed in memory.
+ */
+export function releaseImages(node) {
+  if (!node || !node.getElementsByTagName) return;
+  const imgs = node.tagName === 'IMG' ? [node] : node.getElementsByTagName('img');
+  for (let i = 0; i < imgs.length; i += 1) {
+    const img = imgs[i];
+    if (watched.has(img)) {
+      const group = groups.get(img.lazyRoot || null);
+      if (group) {
+        group.near.unobserve(img);
+        group.far.unobserve(img);
+      }
+      watched.delete(img);
+    }
+    img.lazyRoot = null;
+    if (img.getAttribute('src')) img.removeAttribute('src');
+  }
+  groups.forEach((group, root) => {
+    if (root && (root === node || (node.contains && node.contains(root)))) {
+      group.near.disconnect();
+      group.far.disconnect();
+      groups.delete(root);
+    }
+  });
+  // Pictures made after their page had gone (a list that arrived late) were watched from the screen: forgotten too.
+  sweep();
+}
+
+/** Empties `node` (its pictures let go first: releaseImages). */
+export function clearNode(node) {
+  if (!node) return;
+  releaseImages(node);
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+/** Takes `node` out of the page for good (its pictures let go first). */
+export function dropNode(node) {
+  if (!node) return;
+  releaseImages(node);
+  if (node.parentNode) node.parentNode.removeChild(node);
+}
+
 function groupFor(root) {
   let group = groups.get(root);
   if (group) return group;

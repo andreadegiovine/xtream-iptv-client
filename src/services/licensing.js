@@ -12,6 +12,8 @@ export const TRIAL_DAYS = 30;
 export const OFFLINE_GRACE_MS = 3 * 24 * 3600 * 1000;
 export const LICENSE_KV = 'license';
 const CHECK_TIMEOUT_MS = 15000;
+// The latest time seen is saved again once it moved on this much (not at every refresh).
+const SEEN_STEP_MS = 60 * 1000;
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // Crockford base32: no I, L, O, U (read aloud or typed without mistakes)
 export const KEY_PATTERN = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 
@@ -26,18 +28,36 @@ export async function deviceKeyOf(rawId) {
 }
 
 /**
+ * The time to count with: the TV clock corrected by the service's, never before the latest time already seen (`seenAt`): a clock set
+ * back while the service cannot be reached does not give the trial back.
+ */
+export function effectiveNow(saved, now) {
+  const at = now + ((saved && saved.skew) || 0);
+  return Math.max(at, (saved && saved.seenAt) || 0);
+}
+
+/**
  * What the app may do: { state: 'active' | 'trial' | 'expired' | 'pending', key, endsAt?, left? (ms) }. `pending`: never checked, within
  * the offline grace; `expired` with `offline: true`: never checked and the grace is over (a check is needed, not a payment).
  */
 export function statusOf(saved, key, now) {
   if (!saved || saved.key !== key) return { state: 'pending', key };
   if (saved.active) return { state: 'active', key };
+  const at = effectiveNow(saved, now);
   if (saved.endsAt) {
-    const left = saved.endsAt - (now + (saved.skew || 0));
+    const left = saved.endsAt - at;
     return { state: left > 0 ? 'trial' : 'expired', key, endsAt: saved.endsAt, left: Math.max(0, left) };
   }
-  if (saved.firstSeen && now - saved.firstSeen >= OFFLINE_GRACE_MS) return { state: 'expired', key, offline: true };
+  if (saved.firstSeen && at - saved.firstSeen >= OFFLINE_GRACE_MS) return { state: 'expired', key, offline: true };
   return { state: 'pending', key };
+}
+
+/** The record with the latest time seen moved on (the same record when it did not move enough to be saved again). */
+export function withSeen(record, now) {
+  if (!record || record.active) return record;
+  const at = now + (record.skew || 0);
+  if (at - (record.seenAt || 0) < SEEN_STEP_MS) return record;
+  return { ...record, seenAt: at };
 }
 
 /** "12 days, 4 hours" style parts of a countdown: { days, hours, minutes }. */
@@ -115,6 +135,7 @@ export function createLicensing({ store, deviceId = async () => null, fallbackSt
     let record = saved && saved.key === k ? saved : { key: k, firstSeen: now() };
     if (answer && answer.active) record = { key: k, active: true, activatedAt: now() };
     else if (answer && answer.endsAt) record = { key: k, endsAt: Number(answer.endsAt), skew: answer.now ? Number(answer.now) - now() : 0, checkedAt: now() };
+    record = withSeen(record, now());
     if (record !== saved) await store.set(record).catch(() => undefined);
     return publish(statusOf(record, k, now()));
   }
@@ -124,8 +145,14 @@ export function createLicensing({ store, deviceId = async () => null, fallbackSt
     check,
     /** The last state known (null before the first check). */
     status: () => last,
-    /** The same state with the countdown worked out again now (no request). */
-    refresh: async () => publish(statusOf(await store.get().catch(() => null), await key(), now())),
+    /** The same state with the countdown worked out again now (no request); the latest time seen is kept. */
+    async refresh() {
+      const k = await key();
+      const saved = await store.get().catch(() => null);
+      const record = saved && saved.key === k ? withSeen(saved, now()) : saved;
+      if (record !== saved) await store.set(record).catch(() => undefined);
+      return publish(statusOf(record, k, now()));
+    },
     /** fn(status) at every check. */
     onChange(fn) {
       listeners.add(fn);

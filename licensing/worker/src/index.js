@@ -9,13 +9,14 @@
  *   GET  /return        PayPal sends the phone back here (?token=<order>): the worker captures the payment itself, checks it and writes
  *                       the device as paid. No notification from PayPal is needed.
  *   GET  /thanks        the page of a cancelled payment.
- *   GET  /health        the settings in use (never a secret), whether the GitHub repository and PayPal can be reached: for the setup.
+ *   GET  /health?token= the settings in use (never a secret), whether the GitHub repository and PayPal can be reached: for the setup. Only
+ *                       with the HEALTH_TOKEN secret (as ?token= or the header x-health-token); without it, or without the secret, not found.
  *
  * The repository holds one file per device: trials/<KEY>.json (when its trial started) and licenses/<KEY>.json (its payment). The key is
  * a hash of the device's id: no id, no name, no email is stored. The GitHub token and the PayPal secret live only here.
  *
  * Settings (wrangler.toml / the dashboard): GITHUB_REPO "owner/name", GITHUB_TOKEN (secret), PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET
- * (secret), PRICE ("11.50"), CURRENCY ("EUR"), ITEM_NAME, TRIAL_DAYS ("30"), PAYPAL_SANDBOX ("true" while testing).
+ * (secret), PRICE ("11.50"), CURRENCY ("EUR"), ITEM_NAME, TRIAL_DAYS ("30"), PAYPAL_SANDBOX ("true" while testing), HEALTH_TOKEN (secret).
  */
 export const KEY_PATTERN = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 const DAY_MS = 24 * 3600 * 1000;
@@ -153,6 +154,22 @@ export async function finishPayment(orderId, env, repo, paypal, now = Date.now()
   return { outcome: created ? 'activated' : 'already active', key };
 }
 
+/** The same text, compared in a time that does not depend on where they differ. */
+export function sameSecret(a, b) {
+  const x = String(a || '');
+  const y = String(b || '');
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+/** /health is for whoever set the worker up: the HEALTH_TOKEN secret is needed (no secret set: /health does not exist). */
+export function healthAllowed(request, env) {
+  if (!env.HEALTH_TOKEN) return false;
+  const given = new URL(request.url).searchParams.get('token') || request.headers.get('x-health-token') || '';
+  return sameSecret(given, env.HEALTH_TOKEN);
+}
+
 const page = (title, body) =>
   `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font-family:system-ui,sans-serif;background:#141414;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;text-align:center;padding:24px}p{color:#bbb}</style></head><body><div><h1>${title}</h1><p>${body}</p></div></body></html>`;
 
@@ -184,6 +201,7 @@ export default {
         return html(page('Pagamento non completato / Payment not completed', 'Nessuna attivazione: riprova dal codice QR. / Nothing was activated: try again from the QR code.'), 400);
       }
       if (url.pathname === '/health') {
+        if (!healthAllowed(request, env)) return text('Not found', 404);
         const github = await repo.info().catch((err) => ({ ok: false, error: err && err.message }));
         const paypal = await createPayPal(env)
           .token()

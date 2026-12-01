@@ -18,6 +18,7 @@ import { dbGet } from '../../core/idb.js';
 import { NETWORK_REPORT_KEY } from '../../services/catalogSync.js';
 import { formatNetworkReport } from '../../services/liveNetworks.js';
 import { standardNavigation } from './templates.js';
+import { clearNode } from '../lazyImage.js';
 
 const ZONE_ID = 'diagnostics';
 
@@ -73,7 +74,7 @@ export function createDiagnosticsPage(ctx) {
     results.textContent = '…';
     const provider = await ctx.providers.getActive();
     const list = await runDiagnostics({ provider });
-    while (results.firstChild) results.removeChild(results.firstChild);
+    clearNode(results);
     list.forEach((r) =>
       results.appendChild(h('div', { class: `diag-row ${r.status}` }, h('span', { class: 'diag-id', text: r.id }), h('span', { text: r.detail }))),
     );

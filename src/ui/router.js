@@ -1,3 +1,4 @@
+import { clearNode } from './lazyImage.js';
 /**
  * Stack router. A page is { el, mount?(), destroy?(), saveState?(), restoreState?(s), onBack?() }.
  * Off-screen pages are destroyed (TV memory is scarce); only their small state object is kept.
@@ -61,7 +62,7 @@ export class Router {
       if (this.page.destroy) this.page.destroy();
       this.page = null;
     }
-    while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
+    clearNode(this.container);
   }
 
   show() {

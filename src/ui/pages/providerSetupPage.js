@@ -10,6 +10,7 @@ import { log } from '../../core/logger.js';
 import { createForm, framedPage } from '../components/formPage.js';
 import { createHomeSkeleton } from './homePage.js';
 import { loginAndTake, MIN_PASSWORD } from '../../services/sync/index.js';
+import { clearNode } from '../lazyImage.js';
 
 const ZONE_ID = 'providerSetup';
 
@@ -52,7 +53,7 @@ export function createProviderSetup(ctx, { editId = null, firstRun = false, comp
 
   function show(next) {
     if (form) ctx.focus.unregister(zoneId);
-    while (body.firstChild) body.removeChild(body.firstChild);
+    clearNode(body);
     form = next;
     body.appendChild(form.el);
     ctx.focus.register(form.zone);

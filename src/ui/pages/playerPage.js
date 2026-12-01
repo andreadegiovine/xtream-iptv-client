@@ -12,8 +12,7 @@ import { ASPECT_MODES } from '../../services/playerEngines.js';
 import { youtubeStreamUrl } from '../../services/trailer.js';
 import { formatClockTime } from '../../core/clock.js';
 import { watchKey, shouldResume } from '../../services/watchStore.js';
-import { pageEntries, getEntry, liveSequence, neighborKey } from '../../services/catalogQuery.js';
-import { streamLabel, sourceNames } from '../streamLabel.js';
+import { getEntry } from '../../services/catalogQuery.js';
 import { portableKeyFor } from '../../services/shareKeys.js';
 import { createPlayerSubtitles } from './player/subtitles.js';
 import { createSubtitleAligner } from './player/subtitleAlign.js';
@@ -31,6 +30,7 @@ const KIDS_CHECK_MS = 15000; // a kids profile with limits: the time played is c
 const SCRUB_STEP = 30;
 const SCRUB_CONFIRM_MS = 2000; // the moved position is applied after this long without a key
 export { syncSteps } from './player/subtitles.js';
+import { createChannelNavigator } from './player/channels.js';
 
 /**
  * Full-screen player. All controls are HTML on top of the video plane; keys arrive through
@@ -96,7 +96,6 @@ export function createPlayerPage(ctx, params) {
   let catchupNext = [];
   let catchupOptions = null;
   let catchupSwitching = false; // a failed address is being replaced by the next one
-  let sequence = null; // Promise of the keys previous / next channel walk
   const neighborNames = new Map(); // key → name, for the tooltip of previous / next
   let creditsOffset = null; // series: the end credits start this many seconds before the end (set by the user), otherwise null
   let creditsKey = null; // Promise of the series key the credits point is saved under (the shared one when known)
@@ -165,6 +164,24 @@ export function createPlayerPage(ctx, params) {
 
   const current = () => playlist[index];
   const episodeKey = () => (params.type === 'series' && current().season !== undefined ? `s${current().season}e${current().number}` : null);
+
+  // Previous / next channel, channel +/-, versions and network (player/channels.js).
+  const channels = createChannelNavigator({
+    ctx,
+    params,
+    player: {
+      liveEntry: () => liveEntry,
+      current: () => current(),
+      live: () => live,
+      isDestroyed: () => destroyed,
+      switchTo: (entry, memberId) => switchTo(entry, memberId),
+      playVersion: (id) => {
+        playlist = [{ id, ext: '', title: '' }];
+        play(0);
+      },
+    },
+  });
+  const { neighbor, stepChannel, versionChoices, openVersions, openNetwork, changeChannel } = channels;
 
   /** The full-screen button shows the opposite of the window's state (F11 or the window may have changed it). */
   function paintFullscreen(on) {
@@ -1019,86 +1036,6 @@ export function createPlayerPage(ctx, params) {
     showControls();
   }
 
-  /** The key `delta` channels away in "show all" (the list is read once per player). */
-  async function neighbor(delta) {
-    if (!liveEntry) return null;
-    if (!sequence) sequence = ctx.active.get().then(({ db }) => liveSequence(db)).catch(() => []);
-    return neighborKey(await sequence, liveEntry.key, delta, liveEntry.groupKey || null);
-  }
-
-  /** A kids profile never plays adult channels (no PIN can open them): they are skipped. */
-  const blockedForKids = (entry) => Boolean(entry && ctx.profile && ctx.profile.kids && ctx.parental && ctx.parental.isAdult(entry));
-
-  async function stepChannel(delta) {
-    let key = await neighbor(delta);
-    const { db } = await ctx.active.get();
-    for (let hops = 0; key && hops < 50 && !destroyed; hops += 1) {
-      const entry = await getEntry(db, key).catch(() => null);
-      if (entry && !blockedForKids(entry)) {
-        switchTo(entry);
-        return;
-      }
-      key = neighborKey(await sequence, key, delta, null);
-    }
-  }
-
-  /** "Versions": the streams of the group playing; the chosen one plays. */
-  /** The versions of the group playing that can be chosen: all of them live; for a past programme, those whose provider keeps it. */
-  function versionChoices() {
-    if (!liveEntry || !liveEntry.isGroup) return [];
-    const members = liveEntry.members || [];
-    if (!isCatchup) return members;
-    const start = params.catchup.start;
-    return members.filter((m) => m.archive > 0 && Date.now() - start < m.archive * 24 * 3600 * 1000);
-  }
-
-  async function openVersions() {
-    const choices = versionChoices();
-    if (!choices.length) return;
-    const names = sourceNames(await ctx.active.get().catch(() => null)); // the provider of each version, with several active
-    const options = choices.map((m) => ({ label: streamLabel(m, names), value: m.id }));
-    const value = await ctx.dialogs.choose({ title: t('player.versions'), options, selected: current().id });
-    if (value === null || destroyed || value === current().id) return;
-    if (isCatchup) {
-      // The same past programme from the version chosen.
-      playlist = [{ id: value, ext: '', title: '' }];
-      play(0);
-      return;
-    }
-    switchTo(liveEntry, value);
-  }
-
-  /** The channels of the network of the one playing (dialog titled with the network's name); the chosen one plays. */
-  async function openNetwork() {
-    if (!liveEntry || !liveEntry.networkKey) return;
-    const { db } = await ctx.active.get();
-    const network = await getEntry(db, liveEntry.networkKey).catch(() => null);
-    if (!network || destroyed) return;
-    const members = (await Promise.all((network.memberKeys || []).map((key) => getEntry(db, key).catch(() => null)))).filter(Boolean);
-    const playing = members.find((m) => m.key === liveEntry.key || m.key === liveEntry.groupKey);
-    const value = await ctx.dialogs.choose({ title: network.name, options: members.map((m) => ({ label: m.name, value: m.key })), selected: playing ? playing.key : null });
-    if (value === null || destroyed || (playing && value === playing.key)) return;
-    const entry = members.find((m) => m.key === value);
-    if (entry) switchTo(entry);
-  }
-
-  /** Channel +/-: in the category the player was opened from, otherwise over "show all" like previous / next. */
-  async function changeChannel(delta) {
-    if (!live) {
-      await stepChannel(delta);
-      return;
-    }
-    const { db } = await ctx.active.get();
-    const page = await pageEntries(db, { type: 'live', categoryId: live.categoryId, offset: Math.max(0, live.offset + delta), limit: 1 });
-    const entry = page.entries[0];
-    if (!entry || destroyed) return;
-    live.offset = Math.max(0, live.offset + delta);
-    if (blockedForKids(entry)) {
-      changeChannel(delta); // the next one
-      return;
-    }
-    switchTo(entry);
-  }
 
   /** Start of the end credits in an episode of `duration` seconds, or null (not set, or the episode is shorter than that). */
   function creditsStart(duration) {

@@ -24,8 +24,10 @@ TV (trial build)                 Cloudflare worker                    GitHub (pr
   only the key leaves the device, shown in Settings › Activation and on the lock screen.
 - **Trial.** At every start, until the device is activated, the app asks the worker (`POST /check`). The first time a key is seen the
   worker writes `trials/<KEY>.json` with the server's time: reinstalling the app does not start a new trial. The app keeps the trial's
-  end (corrected by the server's clock) and counts down; when it ends the lock screen takes the screen and every key, and asks the worker
-  again every 20 seconds.
+  end (corrected by the server's clock) and counts down, never before the latest time it already saw (a clock set back while the worker
+  cannot be reached does not give days back); when it ends the lock screen takes the screen and every key, and asks the worker again
+  every 20 seconds for 10 minutes after it shows up or after a key is pressed (someone is paying from the QR code), then every 5 minutes
+  (a TV left on the lock screen does not use up GitHub's requests).
 - **Activation.** The QR code opens `/pay?key=KEY`: the worker creates a PayPal order of the price with the key as `custom_id` (PayPal's
   Orders API, with an app of its own) and sends the phone to PayPal's page. After the payment PayPal sends the phone back to `/return`;
   the worker captures the order itself and, when the capture is `COMPLETED`, in the right currency and at least the price, for a device
@@ -47,7 +49,7 @@ TV (trial build)                 Cloudflare worker                    GitHub (pr
    receives the payments: its **Client ID** and **Secret** are for this worker only.
 3. **Worker.** From the dashboard: create the worker, paste `licensing/worker/src/index.js`, deploy; in its settings add the variables
    `GITHUB_REPO`, `PAYPAL_CLIENT_ID`, `PRICE`, `CURRENCY`, `ITEM_NAME`, `TRIAL_DAYS`, `PAYPAL_SANDBOX` and the secrets `GITHUB_TOKEN`,
-   `PAYPAL_CLIENT_SECRET`; turn Workers Logs on (Observability). Or from the command line, with the values in `wrangler.toml`:
+   `PAYPAL_CLIENT_SECRET`, `HEALTH_TOKEN` (any long random text, only for `/health`); turn Workers Logs on (Observability). Or from the command line, with the values in `wrangler.toml`:
    ```bash
    npx wrangler login
    ```
@@ -58,10 +60,13 @@ TV (trial build)                 Cloudflare worker                    GitHub (pr
    npx wrangler secret put PAYPAL_CLIENT_SECRET
    ```
    ```bash
+   npx wrangler secret put HEALTH_TOKEN
+   ```
+   ```bash
    npx wrangler deploy
    ```
    The address it prints (e.g. `https://xtream-iptv-licensing.<account>.workers.dev`) is the licence URL.
-   Open `<address>/health`: the settings in use (never a secret), whether the token can write the repository (`"github": { "ok": true,
+   Open `<address>/health?token=<HEALTH_TOKEN>` (without the right token, or without the secret, it answers "Not found"): the settings in use (never a secret), whether the token can write the repository (`"github": { "ok": true,
    "push": true }`) and whether PayPal accepts the app's credentials (`"paypal": { "ok": true }`). Every payment is logged
    (`Payment <order>: activated`, or why nothing was written); errors as `Error on /return: …`.
 4. **Test, then live.** With `PAYPAL_SANDBOX = "true"` and the sandbox app, pay from `<address>/pay?key=TEST-0000-0001` with a sandbox

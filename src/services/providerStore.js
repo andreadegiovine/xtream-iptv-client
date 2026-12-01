@@ -2,6 +2,7 @@ import { dbGet, dbGetAll, dbPut, dbDelete } from '../core/idb.js';
 import { kvGet, kvSet, kvDelete } from '../db/kv.js';
 import { deleteProviderDb } from '../db/providerDb.js';
 import { AppError, ErrorCode } from '../core/errors.js';
+import { registerSecret } from '../core/logger.js';
 
 const ACTIVE_KEY = 'activeProviderId';
 const ALSO_ACTIVE_KEY = 'alsoActiveProviderIds'; // the other active providers (catalogUnion.js), besides the main one
@@ -12,6 +13,15 @@ let lastCreatedAt = 0;
 function nextCreatedAt() {
   lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1);
   return lastCreatedAt;
+}
+
+/** The credentials of a provider are masked in the logs wherever they appear (logger.js). */
+function remember(provider) {
+  if (provider) {
+    registerSecret(provider.username);
+    registerSecret(provider.password);
+  }
+  return provider;
 }
 
 function generateId() {
@@ -27,6 +37,7 @@ export class ProviderStore {
 
   async list() {
     const all = await dbGetAll(this.db, 'providers');
+    all.forEach(remember);
     all.sort((a, b) => a.createdAt - b.createdAt);
     // Every provider has a fixed number (`slot`, from 1): its ids in a catalog shared with other providers (catalogUnion.js).
     let next = all.reduce((max, p) => Math.max(max, p.slot || 0), 0);
@@ -40,7 +51,7 @@ export class ProviderStore {
   }
 
   get(id) {
-    return dbGet(this.db, 'providers', id);
+    return dbGet(this.db, 'providers', id).then(remember);
   }
 
   /** An Xtream account ({ name, baseUrl, username, password }) or an M3U playlist ({ type: 'm3u', name, playlistUrl, epgUrl? }). */
@@ -53,6 +64,7 @@ export class ProviderStore {
     const provider = m3u
       ? { id: generateId(), type: 'm3u', name, playlistUrl, epgUrl: epgUrl || '', baseUrl: playlistUrl, username: '', password: '', createdAt: nextCreatedAt(), slot }
       : { id: generateId(), name, baseUrl, username, password, ...(expiresAt ? { expiresAt } : {}), createdAt: nextCreatedAt(), slot };
+    remember(provider);
     await dbPut(this.db, 'providers', provider);
     return provider;
   }
@@ -60,7 +72,7 @@ export class ProviderStore {
   async update(id, patch) {
     const current = await this.get(id);
     if (!current) throw new AppError(ErrorCode.INVALID_INPUT, 'Unknown provider');
-    const next = { ...current, ...patch, id };
+    const next = remember({ ...current, ...patch, id });
     await dbPut(this.db, 'providers', next);
     return next;
   }
