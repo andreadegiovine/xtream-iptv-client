@@ -1415,3 +1415,8 @@ Measured with the new `npm run bench` (`scripts/mock-xtream/bench.js`, see MOCK-
 - **Split files:** the channel schedule of the title page (`pages/detail/schedule.js`), the channel navigation of the player (`pages/player/channels.js`), the guides of Live TV (`pages/browse/guides.js`), the subscription notice and the trial lock wiring (`app/subscriptionWatch.js`, `app/trialLock.js`).
 - **Tests** (800, coverage of lines 71% → about 76%): title page mounted (film, series, details failed + Retry), schedule, player channels, guides, Categories, Providers, Settings mounted, lock screen pacing, trial clock, log masks, picture release, storage, subscription notice, trial lock, worker `/health`.
 - Not verified on the TV.
+
+### Patch 238 — No flex gap (2021 TVs)
+- `gap` on flex containers needs Chromium 84; the 2021 TVs (Tizen 6.0) have Chromium 76 and drew those items without spacing: the badges of the cards (rating, status, favourite), the categories page's side button and list, the search field and the merge-group rows of the channel search dialog. Margins instead, as the code limits say.
+- Not verified on the TV.
+

@@ -72,10 +72,13 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 6px;
 
     .card-badge {
       position: static;
+    }
+
+    > * + * {
+      margin-top: 6px; // no flex gap: Chromium 84+
     }
   }
 
