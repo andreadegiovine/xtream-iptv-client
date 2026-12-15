@@ -184,3 +184,22 @@ test('"ends at" of an episode counts to the start of the end credits when the se
   s.page.destroy();
   jest.useRealTimers();
 });
+
+test('going back before the point of the next episode: the notice goes, its countdown starts nothing; reached again, offered again', async () => {
+  const s = setup({ stored: { 'p|series:t1396': 200 } }); // credits at 6:40
+  await wait();
+  s.start();
+  s.setTime(405000); // 6:45: offered
+  await wait(700);
+  expect(notices()).toContain('Next episode in 10 seconds');
+  const starts = s.engine.start.mock.calls.length;
+  s.setTime(300000); // back to 5:00 to see a scene again
+  await wait(700);
+  expect(notices().some((n) => /^Next episode in/.test(n))).toBe(false);
+  await wait(11000); // longer than the countdown
+  expect(s.engine.start.mock.calls.length).toBe(starts); // still this episode
+  s.setTime(402000); // 6:42: the point is reached again
+  await wait(700);
+  expect(notices()).toContain('Next episode in 10 seconds');
+  s.page.destroy();
+}, 20000);

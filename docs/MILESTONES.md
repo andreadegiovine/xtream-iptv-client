@@ -1420,3 +1420,8 @@ Measured with the new `npm run bench` (`scripts/mock-xtream/bench.js`, see MOCK-
 - `gap` on flex containers needs Chromium 84; the 2021 TVs (Tizen 6.0) have Chromium 76 and drew those items without spacing: the badges of the cards (rating, status, favourite), the categories page's side button and list, the search field and the merge-group rows of the channel search dialog. Margins instead, as the code limits say.
 - Not verified on the TV.
 
+### Patch 239 — Next episode notice withdrawn when going back
+- Player of a series: the "Next episode in 10 seconds" notice stayed up and kept counting when the user went back to see a scene again (back 30 s, the progress bar, the pointer), and at zero the next episode started anyway. Now going back before the point where it is offered (the end credits start, or 10 s before the end) closes the notice and stops its countdown (also while the progress pointer is being moved back, before it is applied); the next episode is offered again, with a new 10 s countdown, when that point is reached again.
+- Test: the notice goes after going back, nothing starts after more than the countdown, and it comes back at the point (failed before the change).
+- Not verified on the TV.
+

@@ -58,7 +58,8 @@ export function createPlayerPage(ctx, params) {
   let saveTimer = null;
   let nextNotice = null; // the notice that offers the next episode (OK plays it now)
   let nextTimer = null; // the 10 second countdown
-  let nextOffered = false; // once per episode
+  let nextOffered = false; // once per episode (again after going back before the point where it is offered)
+  let offerSeq = 0; // the offer in progress: an older one (withdrawn meanwhile) shows nothing
   let recoverNotice = null;
   let loadToken = 0;
   let providerId = null; // known once playback started, so saving on exit needs no await
@@ -330,6 +331,7 @@ export function createPlayerPage(ctx, params) {
   function setScrub(seconds) {
     const b = barState();
     scrub = scrubTarget(seconds, 0, b.edge); // with catch-up, never past live
+    withdrawNext(scrub, b.duration); // going back to see a scene again: no next episode meanwhile
     seek.classList.add('scrubbing');
     tip.classList.add('visible');
     drawProgress(scrub, b.duration, b.bufferedEnd);
@@ -781,6 +783,7 @@ export function createPlayerPage(ctx, params) {
     else if (state.status === 'playing') closePlayerError();
     if (state.status === 'recovering') showRecovery(t('player.recovering', { attempt: state.attempt, attempts: state.attempts }));
     else closeRecovery();
+    withdrawNext(state.position, state.duration);
     offerNext(state);
     if (state.status === 'paused' && lastStatus !== 'paused') saveProgress(true);
     lastStatus = state.status;
@@ -938,19 +941,28 @@ export function createPlayerPage(ctx, params) {
     nextNotice = null;
   }
 
+  /**
+   * Where the next episode is offered, in seconds of the episode: the start of the end credits when the user set it for the series,
+   * otherwise the countdown's length before the end.
+   */
+  function offerPoint(duration) {
+    const creditsAt = creditsStart(duration);
+    return creditsAt !== null ? creditsAt : duration - NEXT_OFFER_S;
+  }
+
   /** The next episode is offered NEXT_OFFER_S before the end (or from the end credits point): OK plays it now. */
   function offerNext(state) {
     if (isLive || isTrailer || nextOffered || state.status !== 'playing' || !(state.duration > NEXT_MIN_DURATION_S)) return;
-    // From the start of the end credits when the user set it for the series, otherwise the countdown's length before the end.
-    const creditsAt = creditsStart(state.duration);
-    if (creditsAt !== null ? state.position < creditsAt : state.duration - state.position > NEXT_OFFER_S) return;
+    if (state.position < offerPoint(state.duration)) return;
     const next = neighborEpisode(playlist, index, 1);
     if (!next) return;
     nextOffered = true;
+    offerSeq += 1;
+    const seq = offerSeq;
     const episodeToken = loadToken;
     // With "play the next episode" off nothing is shown: the episode just ends.
     ctx.settings.get().then((s) => {
-      if (!s.autoplayNext || destroyed || nextNotice !== null || episodeToken !== loadToken) return;
+      if (!s.autoplayNext || destroyed || nextNotice !== null || episodeToken !== loadToken || seq !== offerSeq) return;
       nextNotice = ctx.notices.info(t('player.next', { seconds: NEXT_COUNTDOWN_S }), { scope: 'playback', key: 'player-next', sticky: true });
       const shown = nextNotice;
       // Always a 10 second countdown from when the notice appears; at zero the next episode starts.
@@ -961,6 +973,17 @@ export function createPlayerPage(ctx, params) {
         else ctx.notices.update(shown, t('player.next', { seconds: left }));
       }, 1000);
     });
+  }
+
+  /**
+   * Back before the point where the next episode is offered (a scene seen again, `position` in seconds): the notice goes and its
+   * countdown stops; the next episode is offered again when that point is reached.
+   */
+  function withdrawNext(position, duration) {
+    if (!nextOffered || isLive || isTrailer || !(duration > 0) || position >= offerPoint(duration)) return;
+    offerSeq += 1;
+    nextOffered = false;
+    closeNextNotice();
   }
 
   function onEnded() {
