@@ -4,7 +4,7 @@ import { APP_VERSION } from '../core/env.js';
 import { checkForUpdate, installUpdate, runningVersions } from '../services/updates.js';
 import { slotsApi, installToSlot } from '../services/slotUpdates.js';
 import { buildLogLink } from '../services/logShare.js';
-import { createQrSvg } from '../ui/components/codePrompt.js';
+import { createQr } from '../ui/components/codePrompt.js';
 
 /**
  * The screen of a start that failed, whatever the reason: what went wrong, the log (and a QR code to read it on a phone), "Check for
@@ -40,14 +40,14 @@ export function showStartupFailure(err, { doc = document, canUpdate = false } = 
   const side = el('div', 'flex:0 0 360px;text-align:center;font-size:18px;color:#b8b8c4');
   try {
     const { url } = buildLogLink(log.entries(), { header: `Xtream IPTV ${version} · ${navigator.userAgent}` });
-    const qr = createQrSvg(url, { correction: 'L' });
-    if (qr) {
+    // The QR code comes a moment later (its library is a file of its own); without it the screen stays as it is.
+    createQr(url, { correction: 'L' }).then((qr) => {
+      if (!qr) return;
       const box = el('div', 'background:#fff;padding:12px;border-radius:12px;margin-bottom:12px');
       box.append(qr);
-      const svg = box.querySelector('svg');
-      if (svg) svg.setAttribute('style', 'width:100%;height:auto;display:block');
+      qr.setAttribute('style', 'width:100%;height:auto;display:block');
       side.append(box, el('div', '', t('startup.qr')));
-    }
+    });
   } catch {
     /* no QR code */
   }

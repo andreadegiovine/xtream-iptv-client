@@ -115,3 +115,62 @@ test('device info: network row', async () => {
   const off = await collectDeviceInfo({ navigator: { onLine: false } });
   expect(deviceRows(off)[0].value).toBe('Offline');
 });
+
+describe('collection page actions', () => {
+  async function open(ctx, name = 'Marvel') {
+    const collection = await ctx.collections.create('p', name, ['movie:i1']);
+    const page = createCollectionPage(ctx, { id: collection.id });
+    page.mount();
+    await tick();
+    const press = async (i) => {
+      ctx.focus.focus('collectionActions', i);
+      ctx.focus.handle(Action.ENTER);
+      await tick();
+    };
+    return { collection, page, press };
+  }
+
+  test('the heart adds the collection to the favourites and takes it out again', async () => {
+    const ctx = await setup();
+    const { collection, page, press } = await open(ctx);
+    await press(0);
+    expect(await ctx.favorites.has('p', `collection:${collection.id}`)).toBe(true);
+    expect(ctx.notices.success).toHaveBeenCalledTimes(1);
+    await press(0);
+    expect(await ctx.favorites.has('p', `collection:${collection.id}`)).toBe(false);
+    page.destroy();
+  });
+
+  test('edit renames it (the page shows the new name); cancelled, nothing changes', async () => {
+    const ctx = await setup();
+    ctx.dialogs.editCollection = jest.fn(async () => ({ name: 'Marvel Studios', entryKeys: ['movie:i1'] }));
+    const { collection, page, press } = await open(ctx);
+    await press(1);
+    expect((await ctx.collections.get(collection.id)).name).toBe('Marvel Studios');
+    expect(page.el.querySelector('.detail-title').textContent).toBe('Marvel Studios');
+    ctx.dialogs.editCollection = jest.fn(async () => null);
+    await press(1);
+    expect((await ctx.collections.get(collection.id)).name).toBe('Marvel Studios');
+    page.destroy();
+  });
+
+  test('delete asks first; confirmed, the collection goes and the page closes; an error is told', async () => {
+    const ctx = await setup();
+    ctx.dialogs.confirm = jest.fn(async () => false);
+    const { collection, page, press } = await open(ctx);
+    await press(2);
+    expect(await ctx.collections.get(collection.id)).toBeTruthy();
+    ctx.dialogs.confirm = jest.fn(async () => true);
+    await press(2);
+    expect(await ctx.collections.get(collection.id)).toBeFalsy();
+    expect(ctx.router.back).toHaveBeenCalled();
+    page.destroy();
+    const other = await open(ctx, 'DC');
+    ctx.collections.remove = jest.fn(async () => {
+      throw new Error('disk');
+    });
+    await other.press(2);
+    expect(ctx.notices.error).toHaveBeenCalled();
+    other.page.destroy();
+  });
+});

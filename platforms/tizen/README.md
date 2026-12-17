@@ -47,3 +47,6 @@ The released `.wgt` is signed with the project's certificate. If the TV refuses 
 | `config.xml` | the widget manifest (the icon is drawn at build from `logo.svg`) |
 | `tizencert.p12` | signing certificate; its password is the `TIZEN_CERT_PASSWORD` secret |
 | `build.js`, `package.sh` | what webpack copies, and the signing script used by the release |
+
+The CSP of `config.xml` keeps `'unsafe-eval'` only in the `_youtube` packages (the trailer page runs YouTube's own player): the app
+never evaluates code, and `build.js` takes it out of the other packages.

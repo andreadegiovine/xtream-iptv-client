@@ -95,3 +95,63 @@ test('Settings of a profile that is not the administrator: only its own pages', 
   expect(count(limited)).toBeLessThan(count(admin));
   expect(count(limited)).toBeGreaterThan(0);
 });
+
+describe('Settings rows', () => {
+  const { i18n, useLocale } = require('../../src/i18n/index.js');
+  const { Action } = require('../../src/core/input.js');
+
+  async function openGeneral(choose) {
+    const ctx = makeCtx();
+    ctx.dialogs.choose = jest.fn(choose);
+    const page = createSettingsPage(ctx);
+    document.body.appendChild(page.el);
+    page.mount();
+    await settle();
+    // The "General" sub-page, chosen in the sidebar.
+    const names = Array.from(page.el.querySelectorAll('.settings-nav .browse-cat-name')).map((n) => n.textContent);
+    ctx.focus.focus('settingsNav', names.indexOf('General'));
+    ctx.focus.handle(Action.ENTER);
+    await settle();
+    /** The row whose label starts with `label`, focused with Down from the first row (as with the remote). */
+    const focusRow = (label) => {
+      ctx.focus.focus('settings', 0);
+      for (let i = 0; i < 30; i += 1) {
+        const focused = page.el.querySelector('.settings-subpage .focused');
+        if (focused && focused.textContent.indexOf(label) === 0) return focused;
+        ctx.focus.handle(Action.DOWN);
+      }
+      throw new Error(`no row ${label}`);
+    };
+    return { ctx, page, focusRow };
+  }
+
+  afterEach(async () => {
+    await useLocale('en-US');
+  });
+
+  test('a list option: the choice is saved and shown; the language is switched at once (its strings read first)', async () => {
+    const s = await openGeneral(async ({ options }) => options.find((o) => o.value === 'it-IT').value);
+    s.focusRow('Language');
+    s.ctx.focus.handle(Action.ENTER);
+    await settle();
+    expect(s.ctx.settings.update).toHaveBeenCalledWith({ language: 'it-IT' });
+    expect(i18n.getLocale()).toBe('it-IT');
+    expect(s.ctx.notices.success).toHaveBeenCalled();
+    s.page.destroy();
+  });
+
+  test('the text size is applied to the page; a list closed without a choice changes nothing', async () => {
+    const s = await openGeneral(async ({ options }) => options[options.length - 1].value);
+    s.focusRow('Text size');
+    s.ctx.focus.handle(Action.ENTER);
+    await settle();
+    const [[patch]] = s.ctx.settings.update.mock.calls;
+    expect(Object.keys(patch)).toEqual(['textSize']);
+    expect(s.focusRow('Text size').textContent).toContain(`${patch.textSize}%`);
+    s.ctx.dialogs.choose = jest.fn(async () => null);
+    s.ctx.focus.handle(Action.ENTER);
+    await settle();
+    expect(s.ctx.settings.update).toHaveBeenCalledTimes(1);
+    s.page.destroy();
+  });
+});

@@ -40,3 +40,31 @@ describe('i18n', () => {
     expect(detectLocale('de-DE')).toBe('en-US');
   });
 });
+
+describe('languages read when chosen', () => {
+  const { useLocale } = require('../src/i18n/index.js');
+  const make = () => createI18n({ locales: { 'en-US': { hello: 'Hello' } } });
+
+  test('a language not here yet is read, then used; English needs nothing', async () => {
+    const target = make();
+    const loaders = { 'it-IT': jest.fn(async () => ({ default: { hello: 'Ciao' } })) };
+    expect(await useLocale('it-IT', target, loaders)).toBe('it-IT');
+    expect(target.t('hello')).toBe('Ciao');
+    expect(await useLocale('it-IT', target, loaders)).toBe('it-IT');
+    expect(loaders['it-IT']).toHaveBeenCalledTimes(1); // read once
+    expect(await useLocale('en-US', target, loaders)).toBe('en-US');
+    expect(target.t('hello')).toBe('Hello');
+  });
+
+  test('an unknown language is English; a file that cannot be read leaves the language as it was', async () => {
+    const target = make();
+    expect(await useLocale('xx-XX', target, {})).toBe('en-US');
+    expect(await useLocale('it-IT', target, { 'it-IT': () => Promise.reject(new Error('chunk')) })).toBe('en-US');
+  });
+
+  test('the Italian strings of the app are read from their own file', async () => {
+    const target = make();
+    expect(await useLocale('it-IT', target)).toBe('it-IT');
+    expect(target.has('it-IT')).toBe(true);
+  });
+});

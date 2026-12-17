@@ -1,3 +1,4 @@
+import { ifMissing } from '../core/values.js';
 const LANG_CODES = new Set([
   'it', 'en', 'fr', 'de', 'es', 'pt', 'nl', 'pl', 'ru', 'tr', 'ar', 'el', 'ro', 'fi', 'uk', 'us',
   'multi', 'sub', 'ita', 'eng',
@@ -49,7 +50,7 @@ export function versionTags(raw) {
 
 /** Lowercase, accent-free, punctuation-free key used for search and matching. */
 export function makeSearchKey(text) {
-  return String(text ?? '')
+  return String(ifMissing(text, ''))
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -62,7 +63,7 @@ export function makeSearchKey(text) {
  * Returns { cleanTitle, searchKey, year, tags }. A bare year ("Blade Runner 2049") is never touched.
  */
 export function normalizeTitle(raw) {
-  const original = String(raw ?? '').trim();
+  const original = String(ifMissing(raw, '')).trim();
   let s = original.normalize('NFC');
   const tags = [];
   let year = null;
@@ -115,6 +116,6 @@ export function normalizeTitle(raw) {
 
 /** Live channels keep their full name ("Sky Cinema HD" stays as is), with spaces instead of underscores ("RAI_1_HD" → "RAI 1 HD"). */
 export function normalizeChannelName(raw) {
-  const name = String(raw ?? '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  const name = String(ifMissing(raw, '')).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
   return { cleanTitle: name, searchKey: makeSearchKey(name), year: null, tags: [] };
 }

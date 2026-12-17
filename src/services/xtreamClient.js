@@ -2,6 +2,7 @@ import { fetchJson } from '../core/http.js';
 import { wrapApiUrl } from '../core/env.js';
 import { AppError, ErrorCode } from '../core/errors.js';
 import { MediaType } from './mediaType.js';
+import { ifMissing } from '../core/values.js';
 
 export { MediaType };
 
@@ -23,7 +24,7 @@ const STREAM_PATH = {
 
 /** "host:8080/player_api.php?x" -> "http://host:8080". Keeps a sub-path if the panel lives under one. */
 export function normalizeBaseUrl(input) {
-  let value = String(input ?? '').trim();
+  let value = String(ifMissing(input, '')).trim();
   if (!value) throw new AppError(ErrorCode.INVALID_INPUT, 'URL is empty');
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) value = `http://${value}`;
   let url;
@@ -100,7 +101,7 @@ function localZone() {
 }
 
 export function decodeBase64Utf8(value) {
-  const text = String(value ?? '');
+  const text = String(ifMissing(value, ''));
   try {
     return decodeURIComponent(escape(atob(text)));
   } catch {
@@ -115,7 +116,7 @@ export function decodeBase64Utf8(value) {
 export function parseAuthResponse(data, now = Date.now()) {
   const user = data && data.user_info;
   if (!user || Number(user.auth) !== 1) throw new AppError(ErrorCode.AUTH_FAILED, 'Authentication failed');
-  const status = String(user.status ?? '').toLowerCase();
+  const status = String(ifMissing(user.status, '')).toLowerCase();
   if (status === 'banned' || status === 'disabled') {
     throw new AppError(ErrorCode.ACCOUNT_DISABLED, 'Account disabled');
   }
@@ -127,20 +128,20 @@ export function parseAuthResponse(data, now = Date.now()) {
   const server = data.server_info || {};
   return {
     user: {
-      username: String(user.username ?? ''),
-      status: user.status ?? '',
+      username: String(ifMissing(user.username, '')),
+      status: ifMissing(user.status, ''),
       expiresAt,
       maxConnections: Number(user.max_connections) || null,
       activeConnections: Number(user.active_cons) || 0,
       allowedFormats: Array.isArray(user.allowed_output_formats) ? user.allowed_output_formats : [],
     },
     server: {
-      url: server.url ?? '',
-      port: server.port ?? '',
-      httpsPort: server.https_port ?? '',
-      protocol: server.server_protocol ?? '',
-      timezone: server.timezone ?? '',
-      timeNow: server.time_now ?? '',
+      url: ifMissing(server.url, ''),
+      port: ifMissing(server.port, ''),
+      httpsPort: ifMissing(server.https_port, ''),
+      protocol: ifMissing(server.server_protocol, ''),
+      timezone: ifMissing(server.timezone, ''),
+      timeNow: ifMissing(server.time_now, ''),
     },
   };
 }
@@ -254,7 +255,7 @@ export class XtreamClient {
     const listings = data && Array.isArray(data.epg_listings) ? data.epg_listings : [];
     return listings
       .map((l) => ({
-        id: String(l.id ?? ''),
+        id: String(ifMissing(l.id, '')),
         title: decodeBase64Utf8(l.title),
         description: decodeBase64Utf8(l.description),
         start: Number(l.start_timestamp) * 1000,

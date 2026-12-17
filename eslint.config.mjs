@@ -40,6 +40,13 @@ export default [
         'error',
         { name: 'structuredClone', message: 'structuredClone needs Chromium 98+.' },
       ],
+      // Babel would translate them, but the code limits keep the source readable as the TV runs it (docs/MILESTONES.md).
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ChainExpression', message: 'Optional chaining (?.) needs Chromium 80+: use && or a check.' },
+        { selector: "LogicalExpression[operator='??']", message: 'Nullish coalescing (??) needs Chromium 80+: use ifMissing (core/values.js).' },
+        { selector: "AssignmentExpression[operator=/^(\\?\\?|\\|\\||&&)=$/]", message: 'Logical assignment (??= ||= &&=) needs Chromium 85+.' },
+      ],
     },
   },
   {

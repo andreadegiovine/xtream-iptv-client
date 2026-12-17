@@ -1,4 +1,5 @@
 import { MediaType } from './mediaType.js';
+import { ifMissing } from '../core/values.js';
 
 function toInt(value) {
   const n = Number.parseInt(value, 10);
@@ -7,7 +8,7 @@ function toInt(value) {
 
 /** Providers disagree on the field name ("tmdb", "tmdb_id") and on "no value" ("", "0", null). */
 export function readTmdbId(raw) {
-  const id = toInt(raw && (raw.tmdb ?? raw.tmdb_id));
+  const id = toInt(raw && ifMissing(raw.tmdb, raw.tmdb_id));
   return id !== null && id > 0 ? id : null;
 }
 
@@ -22,7 +23,7 @@ export function readRating(raw) {
 export function readYear(raw) {
   const candidates = [raw.year, raw.releaseDate, raw.release_date, raw.releasedate];
   for (const value of candidates) {
-    const match = /(?:19|20)\d{2}/.exec(String(value ?? ''));
+    const match = /(?:19|20)\d{2}/.exec(String(ifMissing(value, '')));
     if (match) return Number(match[0]);
   }
   return null;
@@ -34,7 +35,7 @@ function toSeconds(value) {
 }
 
 function readCategoryId(raw) {
-  const direct = raw.category_id ?? (Array.isArray(raw.category_ids) ? raw.category_ids[0] : '');
+  const direct = ifMissing(raw.category_id, Array.isArray(raw.category_ids) ? raw.category_ids[0] : '');
   return direct === null || direct === undefined ? '' : String(direct);
 }
 
@@ -46,7 +47,7 @@ export function projectItem(type, raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = toInt(type === MediaType.SERIES ? raw.series_id : raw.stream_id);
   if (id === null) return null;
-  const name = String(raw.name ?? '').trim();
+  const name = String(ifMissing(raw.name, '')).trim();
   if (!name) return null;
   return {
     key: `${type}:${id}`,

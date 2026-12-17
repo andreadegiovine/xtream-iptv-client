@@ -23,3 +23,10 @@ test('only the _autoupdate widgets may use the files (the updates kept on the TV
   expect(autoupdate).toContain('privilege/filesystem.read');
   expect(autoupdate).toContain('privilege/filesystem.write');
 });
+
+test("the app never evaluates code: only the _youtube widget (YouTube's own player page) keeps 'unsafe-eval'", () => {
+  const store = tizenConfig(xml, { version: '1.4.0', youtube: false });
+  expect(store).not.toContain('unsafe-eval');
+  expect(store).toMatch(/script-src \* 'unsafe-inline' blob: file:;/); // the loader is an inline script
+  expect(tizenConfig(xml, { version: '1.4.0', youtube: true })).toContain("'unsafe-eval'");
+});

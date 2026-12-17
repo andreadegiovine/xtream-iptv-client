@@ -1425,3 +1425,12 @@ Measured with the new `npm run bench` (`scripts/mock-xtream/bench.js`, see MOCK-
 - Test: the notice goes after going back, nothing starts after more than the countdown, and it comes back at the point (failed before the change).
 - Not verified on the TV.
 
+### Patch 240 — Code limits checked, CSP without eval, lighter start, newer player libraries, more tests
+- **Code limits enforced:** ESLint now refuses `?.`, `??` and `??=` / `||=` / `&&=` (it already refused `replaceAll`, `.at`, `structuredClone`); the 23 `??` of the code are written with `ifMissing` (`src/core/values.js`; the translations keep their short-circuit). `scripts/check-dist.js` also reads the built CSS and fails on `gap` outside a grid (flexbox gap, Chromium 84), `aspect-ratio` and `inset` (the flex gap of patch 238 had gone through unnoticed).
+- **Tizen CSP:** `'unsafe-eval'` taken out of the packages without the YouTube service (the build holds no eval / new Function); the `_youtube` packages keep it for YouTube's own player page.
+- **Lighter start:** the QR code library (`qr.js`, 21 KB) and the Italian strings (`locale-it.js`, 31 KB) are files of their own, read when a QR code is drawn or Italian is chosen (`useLocale`); the main script goes from 467 to 416 KB. The QR codes of Trakt, the licence, the logs and the start-up failure screen arrive a moment later; without the file the screen stays without it.
+- **Libraries:** hls.js 1.7.5 and mpegts.js 1.8.2 (webOS, Android TV / Fire TV, desktop; Tizen plays with AVPlay); webpack 5.113, webpack-cli 7, webpack-dev-server 6 and copy-webpack-plugin 14: no critical or high advisory left in the development tools (23 moderate ones in Jest 29 and html-webpack-plugin). Node.js 22.15 or newer.
+- **Tests** (831, lines 77.6% → 79.6%): the boot loader's start (package, kept version, trial confirmed / failed by an error, the watchdog or a missing file, unconfirmed trial, files gone: 45% → 80%), the genre index (43% → 87%), the person page (30% → 79%), the collection page actions (59% → 73%), Settings rows (language, text size), languages read when chosen, the QR code drawn later, the CSS checks of check-dist, the Tizen CSP variants.
+- Checks: every platform and the trial build pass check-dist; the build started in Chromium under the Tizen CSP in Italian (no violation; `locale-it.js`, the pages and `qr.js` read when needed; the logs QR code shown); HLS and MPEG-TS played with the new hls.js / mpegts.js in Electron.
+- Not verified on the TV.
+

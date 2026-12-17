@@ -14,7 +14,7 @@ import { createHint } from '../atoms/hint.js';
 import { changePin } from '../components/pinFlows.js';
 import { TEXT_SIZES, applyTextSize } from '../../core/textSize.js';
 import { TIME_FORMATS, DATE_FORMATS, formatClockTime, formatClockDate } from '../../core/clock.js';
-import { t, i18n, detectLocale } from '../../i18n/index.js';
+import { t, i18n, detectLocale, useLocale } from '../../i18n/index.js';
 import { FocusZone } from '../focus/FocusManager.js';
 import { Dir, sidebarModel } from '../focus/models.js';
 import { LANGUAGE_OPTIONS, BUFFER_OPTIONS, SCREENSAVER_OPTIONS, SUGGESTION_SOURCE_OPTIONS, isEpgUrl } from '../../services/settings.js';
@@ -106,7 +106,7 @@ export function optionRow({ labelKey, key, options, format = String, ctx }) {
       show(chosen);
       if (key === 'textSize') applyTextSize(chosen);
       if (key === 'screensaver' && ctx.screensaver) ctx.screensaver.setMinutes(chosen);
-      if (key === 'language') i18n.setLocale(chosen === 'auto' ? detectLocale(navigator.language) : chosen);
+      if (key === 'language') await useLocale(chosen === 'auto' ? detectLocale(navigator.language) : chosen);
       if ((key === 'timeFormat' || key === 'dateFormat') && ctx.refreshClock) ctx.refreshClock();
       ctx.notices.success(t('notice.saved'), { key: 'setting' });
     },

@@ -2,7 +2,7 @@ import { h } from '../dom.js';
 import { t } from '../../i18n/index.js';
 import { Action } from '../../core/input.js';
 import { createButton } from '../atoms/button.js';
-import { createQrSvg } from '../components/codePrompt.js';
+import { createQr } from '../components/codePrompt.js';
 import { clearNode } from '../lazyImage.js';
 
 // While on screen the service is asked again, so the app unlocks by itself once the payment arrives: often while someone is there (the
@@ -87,8 +87,8 @@ export function createLicenseLock({ licensing, exit, onUnlock = () => undefined,
     text.textContent = t(offline ? 'license.offlineText' : 'license.expiredText');
     idEl.textContent = `${t('license.deviceId')}: ${status.key}`;
     const url = await licensing.payUrl();
+    const qr = offline ? null : await createQr(url);
     clearNode(qrBox);
-    const qr = offline ? null : createQrSvg(url);
     if (qr) qrBox.appendChild(qr);
     qrBox.style.display = qr ? '' : 'none';
     urlEl.textContent = offline ? '' : url;

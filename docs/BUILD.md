@@ -7,7 +7,7 @@ How to build the app from source for every platform, run it in a browser, and ho
 
 | For | You need |
 |---|---|
-| Everything | Node.js 18 or newer and `npm` |
+| Everything | Node.js 22.15 or newer and `npm` (the development server needs it) |
 | Android packages | Node.js **22 or newer** (the Capacitor CLI requires it), Java 21 and the Android SDK |
 | Tizen signing | `curl` and a Linux machine (the script installs the Tizen Studio CLI), or your own Tizen Studio with a Samsung certificate profile |
 | Desktop packages | Node.js; each system builds its own installer (Windows on Windows, macOS on macOS, Linux on Linux) |
@@ -225,8 +225,12 @@ Each platform folder has a `README.md` with the installation guide and what is i
 
 ## Code constraints
 
-The TVs run old Chromium builds (Tizen 6: ~76, webOS 6: 79), so the build targets Chrome 76 and ESLint blocks newer APIs: `?.`, `??`, `String.replaceAll`, `.at()`, `structuredClone`.
-Terser is set to ES2019 for the same reason, and `scripts/check-dist.js` fails the build if the output is not valid ES2019. CSS must avoid flexbox `gap`, `aspect-ratio` and `inset`.
+The TVs run old Chromium builds (Tizen 6: ~76, webOS 6: 79), so the build targets Chrome 76 and ESLint blocks newer syntax and APIs: `?.`,
+`??` (use `ifMissing` of `src/core/values.js`), `??=` / `||=` / `&&=`, `String.replaceAll`, `.at()`, `structuredClone`.
+Terser is set to ES2019 for the same reason, and `scripts/check-dist.js` fails the build if the output is not valid ES2019 or if the built CSS
+uses `gap` outside a grid (flexbox `gap`), `aspect-ratio` or `inset`.
+Only English comes with the main script: the other languages (`locale-it.js`) and the QR code library (`qr.js`) are files of their own, read
+when needed (the update manifests list every file of `js/`).
 
 Anything that depends on a platform goes through the adapter in `platforms/<name>/platform.js` (see the contract in `src/platform/contract.js` and [MULTIPLATFORM.md](MULTIPLATFORM.md));
 app code never calls platform APIs directly.

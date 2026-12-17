@@ -9,7 +9,7 @@ import { Dir, ListModel } from '../focus/models.js';
 import { runDiagnostics } from '../../services/diagnostics.js';
 import { log } from '../../core/logger.js';
 import { buildLogLink } from '../../services/logShare.js';
-import { createQrSvg } from '../components/codePrompt.js';
+import { fillQr } from '../components/codePrompt.js';
 import { platform } from '../../platform/index.js';
 import { APP_VERSION } from '../../core/env.js';
 import { runningVersions } from '../../services/updates.js';
@@ -55,8 +55,11 @@ export function createDiagnosticsPage(ctx) {
     const versions = runningVersions();
     const header = `Xtream IPTV ${versions.bundle || APP_VERSION} · ${platform.id} · ${navigator.userAgent}`;
     const { url, lines } = buildLogLink(log.entries(), { header });
-    const qr = createQrSvg(url, { correction: 'L' });
-    const content = h('div', { class: 'code-prompt log-qr' }, qr ? h('div', { class: 'code-qr' }, qr) : null, h('p', { class: 'code-text', text: t('diag.shareLogsText', { lines }) }));
+    const qrBox = h('div', { class: 'code-qr' });
+    fillQr(qrBox, url, { correction: 'L' }).then((svg) => {
+      if (!svg) qrBox.remove();
+    });
+    const content = h('div', { class: 'code-prompt log-qr' }, qrBox, h('p', { class: 'code-text', text: t('diag.shareLogsText', { lines }) }));
     ctx.dialogs.confirm({ title: t('diag.shareLogs'), content, confirmLabel: t('common.close'), cancelLabel: null });
   }
   const atEnd = () => logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 4;

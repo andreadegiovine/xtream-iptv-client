@@ -1,5 +1,5 @@
 import './styles/main.scss';
-import { i18n, t, detectLocale, DEFAULT_LOCALE } from './i18n/index.js';
+import { i18n, t, detectLocale, DEFAULT_LOCALE, useLocale } from './i18n/index.js';
 import { openAppDb } from './db/appDb.js';
 import { InputService, Action, isTextEditing } from './core/input.js';
 import { createPointer } from './ui/pointer.js';
@@ -147,7 +147,7 @@ async function boot() {
   const globalPrefs = await globalSettings.get();
   applyTextSize(globalPrefs.textSize);
   const localeOf = (language) => (language === 'auto' ? detectLocale(navigator.language) : language);
-  i18n.setLocale(localeOf(globalPrefs.language));
+  await useLocale(localeOf(globalPrefs.language));
   // Profiles: with more than one, "who is watching?" first (every start); the data of the profile is then read from its own database.
   const profiles = createProfiles({ db });
   let profile = await profiles.current();
@@ -158,7 +158,7 @@ async function boot() {
   const pdb = await profiles.dbFor(profile);
   const settings = profileSettings(globalSettings, profile, profiles);
   const prefs = await settings.get();
-  i18n.setLocale(localeOf(prefs.language));
+  await useLocale(localeOf(prefs.language));
   log.info(`Profile: ${profile.implicit ? 'none (single user)' : `${profile.id}${profile.kids ? ' (kids)' : ''}${profile.admin ? ' (admin)' : ''}`}`);
   document.documentElement.lang = i18n.getLocale(); // the page says which language it speaks (voices, hyphenation)
   const notices = createNoticeService();
@@ -999,6 +999,6 @@ boot().catch(async (err) => {
   // An update on its first start: the loader removes it and starts the previous version (the databases were not touched).
   const slots = slotsApi();
   if (slots && slots.onTrial() && (await slots.fail((err && err.message) || String(err)))) return;
-  if (i18n.getLocale() === DEFAULT_LOCALE) i18n.setLocale(detectLocale(navigator.language));
+  if (i18n.getLocale() === DEFAULT_LOCALE) await useLocale(detectLocale(navigator.language));
   showStartupFailure(err, { canUpdate: canUpdateItself() });
 });

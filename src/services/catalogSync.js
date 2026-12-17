@@ -22,6 +22,7 @@ import { buildNetworks, annotateNetworkKeys, networkCounts } from './liveNetwork
 import { applyEnrichment } from './catalogEnrich.js';
 import { SYNC_ORDER, syncMetaKey as metaKey, getSyncMeta, getSyncStatus } from './syncMeta.js';
 import { readUnion, isMember, sourceLists, ownCategories } from './catalogUnion.js';
+import { ifMissing } from '../core/values.js';
 
 export const LIST_TTL_MS = 12 * 60 * 60 * 1000;
 export const BATCH_SIZE = 2000;
@@ -280,7 +281,7 @@ function categoryRows(type, categories) {
       key: `${type}:${c.category_id}`,
       type,
       id: String(c.category_id),
-      name: String(c.category_name ?? ''),
+      name: String(ifMissing(c.category_name, '')),
       parentId: c.parent_id ? String(c.parent_id) : null,
     }));
 }

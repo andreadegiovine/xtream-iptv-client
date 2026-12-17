@@ -4,7 +4,7 @@ import { createHint } from '../atoms/hint.js';
 import { createPanel } from '../atoms/panel.js';
 import { createTableRow } from '../atoms/tableRow.js';
 import { createListRow } from '../atoms/listRow.js';
-import { createQrSvg } from '../components/codePrompt.js';
+import { createQr } from '../components/codePrompt.js';
 import { countdownParts } from '../../services/licensing.js';
 import { clearNode } from '../lazyImage.js';
 
@@ -47,8 +47,8 @@ export function createActivationSubpage(ctx) {
     const rows = [createTableRow({ name: t('license.deviceId'), statusText: st.key }).el, createTableRow({ name: t('license.trial'), statusText: countdownText(st) }).el];
     panelHost.appendChild(createPanel({ title: t('license.title'), rows }).el);
     const url = await licensing.payUrl();
+    const qr = await createQr(url);
     clearNode(qrBox);
-    const qr = createQrSvg(url);
     if (qr) qrBox.appendChild(qr);
     urlEl.textContent = url;
   }

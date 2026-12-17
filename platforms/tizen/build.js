@@ -8,7 +8,8 @@ const here = (file) => path.resolve(__dirname, file);
 
 /**
  * config.xml of a variant: the version, without `youtube` no trailer service (nor its iframe origin in the CSP), without `autoupdate`
- * no access to the files (only the updates kept by the app use them).
+ * no access to the files (only the updates kept by the app use them). The app itself never evaluates code (no eval / new Function in
+ * the build): only the `youtube` variant, whose trailer page runs YouTube's own player, keeps 'unsafe-eval' in the CSP.
  */
 function tizenConfig(xml, { version, youtube, autoupdate = true }) {
   let out = xml.replace(/__VERSION__/g, version);
@@ -17,7 +18,8 @@ function tizenConfig(xml, { version, youtube, autoupdate = true }) {
     out = out
       .replace(/\s*<!-- The trailer player[^>]*-->/, '')
       .replace(/\s*<tizen:service[\s\S]*?<\/tizen:service>/, '')
-      .replace(' http://localhost:8125', '');
+      .replace(' http://localhost:8125', '')
+      .replace(/ 'unsafe-eval'/g, '');
   }
   return out;
 }
