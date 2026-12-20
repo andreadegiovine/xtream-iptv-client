@@ -116,3 +116,21 @@ test('no active provider: nothing runs; the lists are empty', async () => {
   expect(await index.countWithGenres()).toBe(0);
   expect((await index.counts('movie')).size).toBe(0);
 });
+
+test('the remote in use: the genre search waits, then goes on', async () => {
+  jest.useFakeTimers();
+  const workers = fakeWorkers({ hold: true });
+  const index = createGenreIndex({ active, createWorker: workers.createWorker });
+  const run = index.findGenres();
+  await settle();
+  jest.advanceTimersByTime(1);
+  await settle();
+  const worker = workers.made[0];
+  index.hold('user', true);
+  expect(worker.messages[worker.messages.length - 1].op).toBe('pause');
+  index.hold('user', false);
+  expect(worker.messages[worker.messages.length - 1].op).toBe('resume');
+  index.stop();
+  jest.useRealTimers();
+  await run;
+});

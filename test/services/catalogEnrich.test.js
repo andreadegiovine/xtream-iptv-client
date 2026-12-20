@@ -32,8 +32,9 @@ function makeClient(list, infos = {}) {
 }
 
 describe('readInfo / enrichItem', () => {
-  test('the details give the TMDB id (either field), year, rating, poster and genre', () => {
-    expect(readInfo({ info: { tmdb_id: '603', releasedate: '1999-03-31', rating: '8.7', movie_image: 'http://p/m.jpg', genre: 'Sci-Fi' } })).toEqual({ tmdbId: 603, year: 1999, rating: 8.7, icon: 'http://p/m.jpg', genre: 'Sci-Fi' });
+  test('the details give the TMDB id (either field), year, rating, poster, genre and the people they name', () => {
+    expect(readInfo({ info: { tmdb_id: '603', releasedate: '1999-03-31', rating: '8.7', movie_image: 'http://p/m.jpg', genre: 'Sci-Fi' } })).toEqual({ tmdbId: 603, year: 1999, rating: 8.7, icon: 'http://p/m.jpg', genre: 'Sci-Fi', cast: '', director: '' });
+    expect(readInfo({ info: { actors: 'Keanu Reeves, Carrie-Anne Moss', director: 'Lana Wachowski' } })).toMatchObject({ cast: 'Keanu Reeves, Carrie-Anne Moss', director: 'Lana Wachowski' });
     expect(readInfo({ info: { tmdb: '1396', cover: 'http://p/c.jpg' } })).toMatchObject({ tmdbId: 1396, icon: 'http://p/c.jpg' });
     expect(readInfo({ info: { tmdb_id: '0' } }).tmdbId).toBeNull();
   });
@@ -199,4 +200,51 @@ test('createTitleInfo: one run at a time (another asked meanwhile runs after), l
   expect(seen).toContain('info');
   expect(onChanged).toHaveBeenCalledTimes(1); // the second run changed nothing
   expect(client.getVodInfo).toHaveBeenCalledTimes(2); // each title once
+});
+
+test('createTitleInfo: the worker pauses while the remote is in use and goes on when it rests', async () => {
+  const { createTitleInfo } = await import('../../src/services/titleInfo.js');
+  const messages = [];
+  let instance = null;
+  const createWorker = () => {
+    instance = {
+      postMessage: (m) => messages.push(m.op),
+      terminate: () => undefined,
+    };
+    setTimeout(() => instance.onmessage({ data: { event: 'ready' } }), 0);
+    return instance;
+  };
+  const service = createTitleInfo({
+    active: { get: async () => ({ provider: { id: 'p', type: 'xtream' }, active: [] }) },
+    settings: { getExcluded: async () => new Set() },
+    createWorker,
+  });
+  const run = service.run();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  service.hold(true);
+  service.hold(false);
+  expect(messages).toEqual(['start', 'pause', 'resume']);
+  instance.onmessage({ data: { event: 'done', count: 0, byType: {} } });
+  await run;
+});
+
+test('createTitleInfo: onIdle once no run is left (not between a run and the one asked meanwhile)', async () => {
+  const { createTitleInfo } = await import('../../src/services/titleInfo.js');
+  const onIdle = jest.fn();
+  const instances = [];
+  const createWorker = () => {
+    const instance = { postMessage: (m) => m.op === 'start' && setTimeout(() => instance.onmessage({ data: { event: 'done', count: 0, byType: {} } }), 5), terminate: () => undefined };
+    instances.push(instance);
+    setTimeout(() => instance.onmessage({ data: { event: 'ready' } }), 0);
+    return instance;
+  };
+  const service = createTitleInfo({ active: { get: async () => ({ provider: { id: 'p', type: 'xtream' }, active: [] }) }, settings: { getExcluded: async () => new Set() }, createWorker, onIdle });
+  const first = service.run();
+  service.run(); // once more afterwards
+  await first;
+  expect(onIdle).not.toHaveBeenCalled();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(instances).toHaveLength(2);
+  expect(onIdle).toHaveBeenCalledTimes(1);
+  expect(service.isRunning()).toBe(false);
 });

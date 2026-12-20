@@ -59,3 +59,21 @@ the warm start to the first cards of Home; the search opened (long tasks while t
 the Movies grid walked down `--rows` rows (time of every key press until the next frame, DOM size at the end); 30 s idle (main-thread
 time). `--start-only --update-delay N` measures only the time to the first screen while version.json answers after N ms (the
 "_autoupdate" builds check it). `--shots dir` saves a screenshot after every step, to check the walk.
+
+## Background work and the answer to the keys (`npm run perf:bg`)
+
+How much the background work (catalog, title details, genre and people search, search index, guide) slows the answer to the remote on a
+TV-like browser: the page's main thread slowed down, the browser pinned to one core (a TV shares a few slow cores between the page and its
+workers), a large provider (20,000 movies, 8,000 series, 3,000 channels with a guide), a key every 600 ms on Home.
+
+```bash
+npx webpack --mode production --devtool source-map --output-path /tmp/perfdist
+```
+```bash
+taskset -c 0 npm run perf:bg -- --dist /tmp/perfdist --mock-cores 2,3 --cpu 4 --seconds 300 --out bg.json
+```
+
+`scripts/mock-xtream/bgperf.js` prints the key latency (p50 / p95 / max), long tasks and the provider requests per 10 s, the details asked
+more than once, the main-thread time (task, script, layout, style) and the hottest functions of a CPU profile mapped to the sources (the
+build's source maps). `--trace-at 45 --trace-s 15` adds a Chrome trace of 15 s, summed per thread and event (`trace.json` next to the
+report). `--movies`, `--series`, `--live` change the catalog. Playwright as for the other scripts.

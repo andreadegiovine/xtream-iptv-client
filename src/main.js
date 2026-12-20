@@ -5,7 +5,7 @@ import { InputService, Action, isTextEditing } from './core/input.js';
 import { createPointer } from './ui/pointer.js';
 import { createProfiles, profileSettings } from './services/profiles.js';
 import { pickProfile } from './ui/profilePicker.js';
-import { startTooltips } from './ui/tooltip.js';
+import { startTooltips, refreshTips } from './ui/tooltip.js';
 import { log } from './core/logger.js';
 import { APP_VERSION } from './core/env.js';
 import { onVersionChange, dbGet, dbPut } from './core/idb.js';
@@ -18,6 +18,7 @@ import { confirmTrial } from './app/trialStart.js';
 import { showStartupFailure } from './app/startupFailure.js';
 import { createSubscriptionWatch } from './app/subscriptionWatch.js';
 import { startTrialLock } from './app/trialLock.js';
+import { createActivityHold } from './app/activityHold.js';
 import { requestPersistentStorage } from './app/persistStorage.js';
 import { showStartSkeleton, removeStartBar } from './ui/startSkeleton.js';
 import { createDeviceSync } from './services/sync/index.js';
@@ -245,12 +246,19 @@ async function boot() {
    * The genre worker's run (TMDB metadata, genres, ratings), as one task of the queue: asked again while it waits, it still runs once.
    * `changed`: the catalog changed since (a sync, new TMDB ids), so genres and ratings are worked out again even without new metadata.
    */
+  // The genre and people search asks the provider the same details as the title details' run: on a TV the two at once weighed on every
+  // key. While the title details run, the genre run waits for their end (ctx.titleInfo's onIdle), without holding the queue meanwhile.
+  let genresAfterInfo = false;
   const queueGenres = ({ changed = false } = {}) => {
     if (changed && ctx.genres) ctx.genres.markDirty();
     queue.add({
       name: 'genres',
       priority: Priority.METADATA,
       run: async () => {
+        if (ctx.titleInfo && ctx.titleInfo.isRunning()) {
+          genresAfterInfo = true;
+          return;
+        }
         await ctx.genres.backfill().catch(() => undefined);
         ctx.ratings.invalidate(); // the ratings just worked out (the backfill's last phase) join the "Rating" group
         // A kids profile with a rating range: the ratings just worked out hide more titles.
@@ -378,6 +386,11 @@ async function boot() {
       ctx.catalogChanged();
       queueGenres({ changed: true });
     },
+    onIdle: () => {
+      if (!genresAfterInfo) return;
+      genresAfterInfo = false;
+      queueGenres();
+    },
   });
   ctx.suggestions = createSuggestionsService({ active, watch: ctx.watch, tmdb, trakt: ctx.trakt, getSource: async () => (await settings.get()).suggestionSource });
   ctx.meta = { forEntry: (entry) => tmdb.forEntry(entry) };
@@ -388,37 +401,14 @@ async function boot() {
     hideProgramme: (p) => Boolean(p.rating) && outOfRange(p.rating, rangeOf(ctx.profile)),
   });
   ctx.epg = epg;
-  // A guide download makes way while the user moves around: every key (or pointer move) holds it for a moment and it goes on when the
-  // remote rests. Held for long (minutes of browsing), it gets a few seconds every so often, so that it still ends.
-  {
-    const IDLE_MS = 1500;
-    const MAX_HOLD_MS = 10000;
-    const BREAK_MS = 3000;
-    let release = null;
-    let heldSince = 0;
-    let breakUntil = 0;
-    const activity = () => {
-      const t = Date.now();
-      if (t < breakUntil) return;
-      if (!heldSince) heldSince = t;
-      if (t - heldSince > MAX_HOLD_MS) {
-        heldSince = 0;
-        breakUntil = t + BREAK_MS;
-        clearTimeout(release);
-        epg.setHeld(false);
-        return;
-      }
-      epg.setHeld(true);
-      clearTimeout(release);
-      release = setTimeout(() => {
-        heldSince = 0;
-        epg.setHeld(false);
-      }, IDLE_MS);
-    };
-    document.addEventListener('keydown', activity, true);
-    document.addEventListener('wheel', activity, { capture: true, passive: true });
-    document.addEventListener('pointerdown', activity, true);
-  }
+  // The background work (guide download, title details, genre and people searches) makes way while the user moves around (activityHold.js).
+  createActivityHold({
+    onChange: (held) => {
+      epg.setHeld(held);
+      ctx.genres.hold('user', held);
+      ctx.titleInfo.hold(held);
+    },
+  });
   // The guide is the last start-up task (after the catalog, metadata, Trakt and the search index), at most once a day: `maybeSync`
   // downloads only when the last download is a day old. While the app stays open it is checked again every hour.
   // The task only starts the download (in its worker): tasks added meanwhile (Trakt every 15 minutes, genres) do not wait for it.
@@ -696,8 +686,19 @@ async function boot() {
       // A kids profile: what it must not see is worked out again on the new catalog, then the pages read it again.
       ctx.refreshAdult().then(() => ctx.profile.kids && ctx.catalogChanged());
       queue.add({ name: 'share-keys', priority: Priority.METADATA, run: () => ctx.shareKeys().catch(() => undefined) });
-      queueGenres({ changed: true }); // the genre worker finds genres the lists did not carry
-      ctx.titleInfo.run(); // titles listed without a TMDB id: their details, in their own worker (not in the queue: it can take long)
+      // One thing at a time after a sync (they used to start together, and a key waited up to a second): the search index first (in the
+      // queue already), then the details of the titles listed without a TMDB id, then the genre and people search (when the details end:
+      // they ask the provider the same things), then the guide. The details start from the queue a moment later, without holding it.
+      if (ctx.genres) ctx.genres.markDirty();
+      genresAfterInfo = true; // queued by the title details' onIdle
+      queue.add({
+        name: 'title-info',
+        priority: Priority.INFO,
+        run: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 2000)); // the pages read the new catalog first
+          ctx.titleInfo.run(); // in its own worker, not awaited: it can take long
+        },
+      });
       queueEpg(); // a provider added or changed: its guide after the rest
     }
     wasSyncing = state.running;
@@ -847,6 +848,7 @@ async function boot() {
   // a click outside a dialog.
   createPointer({ focus, onBack: () => handleAction(Action.BACK), isTextEditing: () => isTextEditing(document) });
   startTooltips();
+  focus.onFocusChange = refreshTips; // a page that takes the focus: its tooltip (no polling)
 
   log.info('Xtream IPTV started');
   // The data of the app kept when the device runs short of space (Chromium may otherwise delete it).

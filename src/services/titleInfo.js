@@ -24,9 +24,10 @@ export async function readTitleInfo(providerId, openDb = openProviderDb) {
 /**
  * Main-thread side: one run at a time for the active provider, in a worker (or here when there is none), listed among the operations as
  * "Title details" (stoppable) and in the sync log. Paused while `isBusy()` (the catalog scan, playback). `onChanged()` after a run that
- * changed titles (caches and open pages read the catalog again). `progress` holds the counts of the run going on (per type).
+ * changed titles (caches and open pages read the catalog again), `onIdle()` when no run is left. `progress` holds the counts of the run
+ * going on (per type).
  */
-export function createTitleInfo({ active, settings, syncLog = null, createWorker = null, getSearch = async () => null, getCleanTitles = async () => true, getGrouping = async () => undefined, isBusy = () => false, onChanged = () => {} }) {
+export function createTitleInfo({ active, settings, syncLog = null, createWorker = null, getSearch = async () => null, getCleanTitles = async () => true, getGrouping = async () => undefined, isBusy = () => false, onChanged = () => {}, onIdle = () => {} }) {
   const gate = createGate();
   let worker = null;
   let running = null;
@@ -34,6 +35,7 @@ export function createTitleInfo({ active, settings, syncLog = null, createWorker
   let watcher = null;
   let stopRun = null;
   let controller = null;
+  let userHeld = false; // the remote in use (activityHold.js): the details wait
   const progress = {};
   const listeners = new Set();
   const onProgress = (value) => listeners.forEach((fn) => fn(value));
@@ -111,8 +113,8 @@ export function createTitleInfo({ active, settings, syncLog = null, createWorker
     };
     Object.keys(progress).forEach((key) => delete progress[key]);
     clearInterval(watcher);
-    setPaused(isBusy());
-    watcher = setInterval(() => setPaused(isBusy()), WATCH_MS);
+    setPaused(isBusy() || userHeld);
+    watcher = setInterval(() => setPaused(isBusy() || userHeld), WATCH_MS);
     controller = new AbortController();
     if (signal) signal.addEventListener('abort', () => stop(), { once: true });
     let outcome = null;
@@ -164,7 +166,7 @@ export function createTitleInfo({ active, settings, syncLog = null, createWorker
           const next = again;
           again = null;
           run({ forget: next === 'forget' });
-        }
+        } else onIdle(); // nothing more to do: the work that waited for it may start (main.js: the genre and people search)
       });
     return running;
   }
@@ -179,6 +181,11 @@ export function createTitleInfo({ active, settings, syncLog = null, createWorker
       return () => listeners.delete(fn);
     },
     isRunning: () => Boolean(running),
+    /** The remote in use (activityHold.js): the details wait until it rests (`on` false). */
+    hold(on) {
+      userHeld = Boolean(on);
+      if (running) setPaused(isBusy() || userHeld);
+    },
     read: () => active.get().then((current) => (current ? readTitleInfo(current.provider.id) : {})),
   };
 }

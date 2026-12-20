@@ -5,6 +5,7 @@ import { normalizeTitle } from './titleNormalizer.js';
 import { pickMatch } from './tmdbService.js';
 import { createTmdbClient } from './tmdbClient.js';
 import { createPacer } from './pacer.js';
+import { INFO_AT_ONCE, TMDB_SEARCH_AT_ONCE } from './backgroundLimits.js';
 
 /**
  * Titles the provider lists without a TMDB id (some providers give it only in the details of a title): during the catalog scan the
@@ -22,8 +23,8 @@ export const RECHECK_MS = 30 * 24 * 3600 * 1000;
  * At most this many details asked at the same time: the adaptive pace (pacer.js) starts lower and grows while the provider answers well,
  * and slows down (fewer at a time, a pause) as soon as it fails or slows down: the titles are done as fast as the provider takes it.
  */
-export const INFO_CONCURRENCY = 8;
-const TMDB_CONCURRENCY = 10; // TMDB takes about 40 requests a second
+export const INFO_CONCURRENCY = INFO_AT_ONCE;
+const TMDB_CONCURRENCY = TMDB_SEARCH_AT_ONCE; // TMDB takes about 40 requests a second; fewer on a TV (backgroundLimits.js)
 /** Failures in a row after which the details are not asked any more in this scan (network down, provider limiting us). */
 export const MAX_FAILURES = 8;
 /** The entries are worked out again every this many titles learned (the grids improve while a long scan goes on). */
@@ -33,7 +34,11 @@ export const ENRICHABLE = [MediaType.MOVIE, MediaType.SERIES];
 const STORE = 'enrich';
 const range = (type) => IDBKeyRange.bound(`${type}:`, `${type}:￿`);
 
-/** What the details of a title give that a list may lack: { tmdbId, year, rating, icon, genre } (missing ones null / ''). */
+/**
+ * What the details of a title give that a list may lack: { tmdbId, year, rating, icon, genre } (missing ones null / ''), plus the people
+ * they name (`cast`, `director`, as the provider writes them): kept with the record, the genre and people searches use them instead of
+ * asking the provider the same details again (detailsKnown.js).
+ */
 export function readInfo(raw) {
   const info = (raw && raw.info) || {};
   const movie = (raw && raw.movie_data) || {};
@@ -43,6 +48,8 @@ export function readInfo(raw) {
     rating: readRating(info),
     icon: String(info.movie_image || info.cover_big || info.cover || ''),
     genre: String(info.genre || ''),
+    cast: String(info.cast || info.actors || ''),
+    director: String(info.director || ''),
   };
 }
 

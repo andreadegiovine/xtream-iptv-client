@@ -122,3 +122,20 @@ test('a page that goes lets its pictures go: no longer watched, observers of its
   expect(card.parentNode).toBeNull();
   expect(img.getAttribute('src')).toBeNull();
 });
+
+test('the loading sweep moves only while the picture is fetched: a poster waiting far from the screen stays still', () => {
+  const { lazySrc } = require('../../src/ui/lazyImage.js');
+  const poster = document.createElement('div');
+  poster.className = 'card-poster loading';
+  const img = document.createElement('img');
+  poster.appendChild(img);
+  document.body.appendChild(poster);
+  lazySrc(img, 'http://x/p.jpg');
+  const [near, far] = observers;
+  expect(poster.classList.contains('fetching')).toBe(false); // waiting: still
+  near.callback([{ target: img, isIntersecting: true }]);
+  expect(poster.classList.contains('fetching')).toBe(true); // asked: the sweep moves
+  far.callback([{ target: img, isIntersecting: false }]);
+  expect(poster.classList.contains('fetching')).toBe(false);
+  expect(poster.classList.contains('loading')).toBe(true);
+});

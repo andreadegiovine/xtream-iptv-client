@@ -7,8 +7,10 @@ import { mergeGenres } from './genres.js';
 import { openAppDb } from '../db/appDb.js';
 import { normalizeMeta, gridMeta, metaKey, META_TTL_MS, NOT_FOUND_TTL_MS } from './tmdbService.js';
 import { createPacer } from './pacer.js';
+import { DETAILS_AT_ONCE } from './backgroundLimits.js';
+import { knownDetails } from './detailsKnown.js';
 import { buildRatings } from './ratingBuild.js';
-import { writePeople, runPeopleBackfill } from './peopleIndex.js';
+import { peopleRecord, writePeopleRecords, entriesToAsk, runPeopleBackfill } from './peopleIndex.js';
 
 const STORE = 'entry_genre_tmdb';
 export const GENRE_BATCH = 60;
@@ -32,23 +34,16 @@ export async function writeGenres(db, entry, genreNames, source) {
   await transactionDone(tx);
 }
 
-/** Entries without any genre (none from the provider list, none learned yet, not already tried), newest first. */
-async function missing(db, type, limit, tried) {
-  const known = new Set((await dbGetAllKeys(db, STORE)).map((key) => key.slice(0, key.indexOf('|'))));
-  return new Promise((resolve, reject) => {
-    const out = [];
-    const tx = db.transaction('entries', 'readonly');
-    const request = tx.objectStore('entries').index('byTypeAdded').openCursor(IDBKeyRange.bound([type, 0], [type, Number.MAX_SAFE_INTEGER]), 'prev');
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      const entry = cursor.value;
-      if (!(entry.genres && entry.genres.length) && !known.has(entry.key) && !tried.has(entry.key)) out.push(entry);
-      if (out.length < limit) cursor.continue();
-    };
-    tx.onerror = () => reject(tx.error);
-    tx.oncomplete = () => resolve(out);
+/** The genre rows of many entries in one transaction (the backfill's: `info` and `none` markers, nothing to replace). */
+async function writeBackfillGenres(db, results) {
+  if (!results.length) return;
+  const tx = db.transaction(STORE, 'readwrite');
+  const store = tx.objectStore(STORE);
+  results.forEach(({ entry, names, source }) => {
+    const genres = source === 'none' ? [{ key: '', name: '' }] : mergeGenres(names);
+    genres.forEach((g) => store.put({ key: `${entry.key}|${g.key}|${source}`, entryKey: entry.key, type: entry.type, genreKey: g.key, name: g.name, added: entry.added || 0 }));
   });
+  await transactionDone(tx);
 }
 
 /**
@@ -57,7 +52,7 @@ async function missing(db, type, limit, tried) {
  * After this many failures in a row it is not asked any more in this run.
  */
 export const PROVIDER_MAX_FAILURES = 8;
-export const PROVIDER_CONCURRENCY = 6;
+export const PROVIDER_CONCURRENCY = DETAILS_AT_ONCE;
 export async function runGenreBackfill({ db, xtream, tmdb, language, signal, gate = () => Promise.resolve(), emit = () => {}, limit = MAX_PER_RUN, pace = createPacer({ max: PROVIDER_CONCURRENCY, start: 2 }), concurrency = PROVIDER_CONCURRENCY }) {
   if (await dbGet(db, 'meta', GENRES_SOURCE_KEY)) return 0; // TMDB's genres are the only ones: the provider is not asked
   let total = 0;
@@ -75,12 +70,18 @@ export async function runGenreBackfill({ db, xtream, tmdb, language, signal, gat
         /* try the provider */
       }
     }
+    // Details the title details' run read already: their genre and people, no request.
+    const known = await knownDetails(db, entry);
+    if (known) {
+      people.push(peopleRecord(entry, known));
+      return known.genre ? { names: known.genre, source: 'info' } : null;
+    }
     if (xtream) {
       if (stopped) return { retry: true };
       try {
         const raw = await pace.run(() => (entry.type === 'series' ? xtream.getSeriesInfo(entry.defaultId) : xtream.getVodInfo(entry.defaultId)));
         failures = 0;
-        await writePeople(db, entry, raw && raw.info).catch(() => undefined); // the people it names too (the person page without TMDB)
+        people.push(peopleRecord(entry, raw && raw.info)); // the people it names too (the person page without TMDB)
         const text = raw && raw.info && raw.info.genre;
         if (text) return { names: text, source: 'info' };
       } catch (err) {
@@ -95,27 +96,33 @@ export async function runGenreBackfill({ db, xtream, tmdb, language, signal, gat
     return null;
   }
 
+  // Entries without any genre (none from the provider list, none learned yet), newest first: read once per type, then asked by batches
+  // whose genres and people are saved in one transaction each.
+  const known = new Set((await dbGetAllKeys(db, STORE)).map((key) => key.slice(0, key.indexOf('|'))));
+  let people = [];
   for (const type of ['movie', 'series']) {
-    const tried = new Set();
-    let list = await missing(db, type, GENRE_BATCH, tried);
-    while (list.length && total < limit && !stopped && !aborted()) {
+    const list = await entriesToAsk(db, type, known, (e) => !(e.genres && e.genres.length));
+    for (let start = 0; start < list.length && total < limit && !stopped && !aborted(); start += GENRE_BATCH) {
       await gate();
+      const batch = list.slice(start, start + GENRE_BATCH);
+      const results = [];
       let next = 0;
       const worker = async () => {
-        while (next < list.length && total < limit && !stopped && !aborted()) {
-          const entry = list[next];
+        while (next < batch.length && total < limit && !stopped && !aborted()) {
+          const entry = batch[next];
           next += 1;
           await gate();
           const found = await genresFor(entry);
-          tried.add(entry.key);
           if (found && found.retry) continue;
-          await writeGenres(db, entry, found ? found.names : null, found ? found.source : 'none');
+          if (found && found.source === 'tmdb') await writeGenres(db, entry, found.names, 'tmdb'); // replaces the provider's: one by one
+          else results.push({ entry, names: found ? found.names : null, source: found ? found.source : 'none' });
           total += 1;
         }
       };
-      await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, worker));
+      await writeBackfillGenres(db, results);
+      await writePeopleRecords(db, people.splice(0)).catch(() => undefined);
       emit({ event: 'progress', done: total });
-      list = await missing(db, type, GENRE_BATCH, tried);
     }
   }
   return total;

@@ -4,8 +4,10 @@
  * otherwise above). A single floating box (body > .tooltip) shows it, so the containers that cut their content (overflow) never hide it,
  * and it stays on screen (moved in from the edges, flipped when there is no room on its side).
  *
- * Checked after every key, pointer move and click, and every POLL_MS: the box goes as soon as the element loses the focus, leaves the page
- * or is hidden (the player controls fading out); its text follows the element (play / pause).
+ * Checked after every key, pointer move and click and every focus change (refreshTips, called by the focus manager); while an element
+ * with a tooltip holds the focus, also every POLL_MS: the box goes as soon as the element loses the focus, leaves the page or is hidden
+ * (the player controls fading out), and its text follows the element (play / pause). Nothing is checked while the focus is on an element
+ * without a tooltip (a card): the check reads the layout, and doing it four times a second all the time weighed on the TV.
  */
 export const TIP_DELAY = 2000;
 const POLL_MS = 250;
@@ -78,8 +80,24 @@ function show(el) {
   }
 }
 
+/** The periodic check runs only while an element with a tooltip holds the focus. */
+function follow() {
+  if (state.el && !state.poll) state.poll = setInterval(tick, POLL_MS);
+  else if (!state.el && state.poll) {
+    clearInterval(state.poll);
+    state.poll = null;
+  }
+}
+
 function tick() {
   if (!state) return;
+  check();
+  if (state) follow();
+}
+
+function check() {
+  // Quick way out: no focused element with a tooltip (and no pointer over one): nothing to read.
+  if (!state.el && !state.shown && !document.body.classList.contains('pointer-mode') && !document.querySelector('.focused[data-tip]')) return;
   const el = pick();
   if (el !== state.el) {
     state.el = el;
@@ -108,7 +126,7 @@ export function startTooltips() {
   box.className = 'tooltip';
   box.setAttribute('aria-hidden', 'true');
   document.body.appendChild(box);
-  state = { box, el: null, since: 0, shown: false, hovered: null, timer: null };
+  state = { box, el: null, since: 0, shown: false, hovered: null, timer: null, poll: null };
   const soon = () => setTimeout(tick, 0);
   const over = (event) => {
     const target = event.target && event.target.closest ? event.target.closest('[data-tip]') : null;
@@ -121,13 +139,12 @@ export function startTooltips() {
   document.addEventListener('keyup', soon, true);
   document.addEventListener('click', soon, true);
   document.addEventListener('mouseover', over, true);
-  const poll = setInterval(tick, POLL_MS);
   return () => {
     document.removeEventListener('keydown', soon, true);
     document.removeEventListener('keyup', soon, true);
     document.removeEventListener('click', soon, true);
     document.removeEventListener('mouseover', over, true);
-    clearInterval(poll);
+    clearInterval(state.poll);
     clearTimeout(state.timer);
     box.remove();
     state = null;

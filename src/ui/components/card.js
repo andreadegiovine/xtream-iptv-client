@@ -71,7 +71,10 @@ export function createCard(entry, type, meta = {}) {
     if (!img) {
       const node = h('img', { alt: '', referrerpolicy: 'no-referrer' });
       img = node;
-      const done = () => poster.classList.remove('loading');
+      const done = () => {
+        poster.classList.remove('loading');
+        poster.classList.remove('fetching');
+      };
       node.addEventListener('load', () => {
         done();
         markShown(node.getAttribute('src'));
@@ -183,6 +186,7 @@ export function createCard(entry, type, meta = {}) {
     img = null;
     poster.classList.remove('has-picture');
     poster.classList.add('loading'); // the skeleton until restore() has the picture again
+    poster.classList.remove('fetching');
   }
 
   /** The picture again (the card comes back near the screen): the skeleton stays until it has loaded. */

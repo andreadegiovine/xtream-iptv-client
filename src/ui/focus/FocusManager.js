@@ -118,6 +118,8 @@ export class FocusManager {
     this.zones = new Map();
     this.links = new Map();
     this.activeId = null;
+    /** Called after every focus change made by code (a page that took the focus): the tooltips look again (tooltip.js). */
+    this.onFocusChange = null;
   }
 
   register(zone) {
@@ -155,6 +157,7 @@ export class FocusManager {
     this.activeId = id;
     zone.onFocus(zone.index);
     reveal(zone);
+    if (this.onFocusChange) this.onFocusChange();
     return true;
   }
 

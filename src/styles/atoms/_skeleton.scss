@@ -43,6 +43,13 @@
   }
 }
 
+// A poster waiting for its turn (far from the screen, lazyImage.js) shows the placeholder still: the sweep moves only while its picture is
+// being fetched (`fetching`). Endless sweeps on cards out of sight kept the TV drawing frames during the background work.
+.card-poster.loading:not(.fetching)::after {
+  display: none;
+  animation: none;
+}
+
 .skeleton-card {
   pointer-events: none;
 

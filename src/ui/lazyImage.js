@@ -24,16 +24,28 @@ export function markShown(url) {
 /** Whether a picture was shown already in this session. */
 export const wasShown = (url) => shown.has(url);
 
+const posterOf = (img) => (img.closest ? img.closest('.card-poster') : null);
+
+/**
+ * Asks for the picture. Its poster gets `fetching` until it arrives (card.js takes it away): only then the loading sweep moves. A poster
+ * waiting far from the screen stays still: an endless animation on cards nobody sees kept the TV drawing frames all the time.
+ */
 function load(img) {
   const url = img.dataset.src;
-  if (url && img.getAttribute('src') !== url) img.setAttribute('src', url);
+  if (!url || img.getAttribute('src') === url) return;
+  const holder = posterOf(img);
+  if (holder) holder.classList.add('fetching');
+  img.setAttribute('src', url);
 }
 
-/** Gives the picture back and brings the skeleton back on the poster that holds it. */
+/** Gives the picture back and brings the skeleton back (still) on the poster that holds it. */
 function unload(img) {
   if (!img.getAttribute('src')) return;
-  const holder = img.closest ? img.closest('.card-poster') : null;
-  if (holder) holder.classList.add('loading');
+  const holder = posterOf(img);
+  if (holder) {
+    holder.classList.add('loading');
+    holder.classList.remove('fetching');
+  }
   img.removeAttribute('src');
 }
 

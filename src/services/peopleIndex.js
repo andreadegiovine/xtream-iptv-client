@@ -1,6 +1,8 @@
-import { dbPut, dbClear, dbGetAllKeys, requestToPromise } from '../core/idb.js';
+import { dbPut, dbPutMany, dbClear, dbGetAllKeys, requestToPromise } from '../core/idb.js';
 import { makeSearchKey } from './titleNormalizer.js';
 import { createPacer } from './pacer.js';
+import { DETAILS_AT_ONCE } from './backgroundLimits.js';
+import { knownDetails } from './detailsKnown.js';
 
 /**
  * The people the provider names in the details of its titles (`info.cast` / `info.actors`, `info.director`): the person page without TMDB.
@@ -32,15 +34,47 @@ export function peopleFromInfo(info) {
 
 export const nameKey = (role, name) => `${role}:${makeSearchKey(name)}`;
 
-/** Saves what the details of `entry` name (an empty record when nothing: it is not asked again). */
-export function writePeople(db, entry, info) {
+/** The record of what the details of `entry` name (empty names when nothing: it is not asked again). */
+export function peopleRecord(entry, info) {
   const people = peopleFromInfo(info);
   const names = [];
   ROLES.forEach((role) => people[role].forEach((name) => {
     const key = nameKey(role, name);
     if (key !== `${role}:` && names.indexOf(key) < 0) names.push(key);
   }));
-  return dbPut(db, PEOPLE_STORE, { key: entry.key, type: entry.type, added: entry.added || 0, names });
+  return { key: entry.key, type: entry.type, added: entry.added || 0, names };
+}
+
+/** Saves what the details of `entry` name (an empty record when nothing: it is not asked again). */
+export function writePeople(db, entry, info) {
+  return dbPut(db, PEOPLE_STORE, peopleRecord(entry, info));
+}
+
+/** Saves many people records (peopleRecord) in one transaction. */
+export function writePeopleRecords(db, records) {
+  return records.length ? dbPutMany(db, PEOPLE_STORE, records) : Promise.resolve();
+}
+
+/**
+ * The films or series of `type` to ask, newest first, in one pass over the catalog (light rows: what the searches need), leaving out the
+ * keys of `skip` (a Set). The searches used to read the catalog again from its start, and every saved key, for each batch of 60 titles:
+ * on a large catalog millions of reads in the worker.
+ */
+export function entriesToAsk(db, type, skip, keep = () => true) {
+  return new Promise((resolve, reject) => {
+    const out = [];
+    const tx = db.transaction('entries', 'readonly');
+    const request = tx.objectStore('entries').index('byTypeAdded').openCursor(IDBKeyRange.bound([type, 0], [type, Number.MAX_SAFE_INTEGER]), 'prev');
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      const e = cursor.value;
+      if (!skip.has(e.key) && keep(e)) out.push({ key: e.key, type: e.type, defaultId: e.defaultId, added: e.added, tmdbId: e.tmdbId || null, name: e.name });
+      cursor.continue();
+    };
+    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => resolve(out);
+  });
 }
 
 /** The titles naming `name` in `role` ('cast' | 'director'): [{ key, type, added }]. */
@@ -109,52 +143,41 @@ export async function peopleMatching(db, query, limit = 30) {
 export const countPeople = (db) => dbGetAllKeys(db, PEOPLE_STORE).then((keys) => keys.length);
 export const removePeople = (db) => dbClear(db, PEOPLE_STORE);
 
-/** Films and series not asked yet, newest first (`limit` at most). */
-async function missing(db, type, limit, tried) {
-  const known = new Set(await dbGetAllKeys(db, PEOPLE_STORE));
-  return new Promise((resolve, reject) => {
-    const out = [];
-    const tx = db.transaction('entries', 'readonly');
-    const request = tx.objectStore('entries').index('byTypeAdded').openCursor(IDBKeyRange.bound([type, 0], [type, Number.MAX_SAFE_INTEGER]), 'prev');
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      const entry = cursor.value;
-      if (!known.has(entry.key) && !tried.has(entry.key)) out.push(entry);
-      if (out.length < limit) cursor.continue();
-    };
-    tx.onerror = () => reject(tx.error);
-    tx.oncomplete = () => resolve(out);
-  });
-}
-
 const BATCH = 60;
 const MAX_FAILURES = 8;
 /**
  * Asks the provider the details of every film and series not asked yet and saves the people they name. Same pace as the genre search
  * (pacer.js); after MAX_FAILURES failures in a row it stops (the next run goes on). Resolves with how many titles were asked.
  */
-export async function runPeopleBackfill({ db, xtream, signal = null, gate = () => Promise.resolve(), emit = () => {}, limit = 3000, pace = createPacer({ max: 6, start: 2 }), concurrency = 6 }) {
+export async function runPeopleBackfill({ db, xtream, signal = null, gate = () => Promise.resolve(), emit = () => {}, limit = 3000, pace = createPacer({ max: DETAILS_AT_ONCE, start: 2 }), concurrency = DETAILS_AT_ONCE }) {
   let total = 0;
   let failures = 0;
   let stopped = false;
   const aborted = () => Boolean(signal && signal.aborted);
+  const asked = new Set(await dbGetAllKeys(db, PEOPLE_STORE));
   for (const type of ['movie', 'series']) {
-    const tried = new Set();
-    let list = await missing(db, type, BATCH, tried);
-    while (list.length && total < limit && !stopped && !aborted()) {
+    const list = await entriesToAsk(db, type, asked);
+    for (let start = 0; start < list.length && total < limit && !stopped && !aborted(); start += BATCH) {
       await gate();
+      const batch = list.slice(start, start + BATCH);
+      const records = [];
       let next = 0;
       const worker = async () => {
-        while (next < list.length && total < limit && !stopped && !aborted()) {
-          const entry = list[next];
+        while (next < batch.length && total < limit && !stopped && !aborted()) {
+          const entry = batch[next];
           next += 1;
           await gate();
-          tried.add(entry.key);
+          // Details the title details' run read already: their people, no request.
+          const known = await knownDetails(db, entry);
+          if (known) {
+            records.push(peopleRecord(entry, known));
+            total += 1;
+            continue;
+          }
           try {
             const raw = await pace.run(() => (type === 'series' ? xtream.getSeriesInfo(entry.defaultId) : xtream.getVodInfo(entry.defaultId)));
             failures = 0;
-            await writePeople(db, entry, raw && raw.info);
+            records.push(peopleRecord(entry, raw && raw.info));
             total += 1;
           } catch (err) {
             failures += 1;
@@ -165,9 +188,9 @@ export async function runPeopleBackfill({ db, xtream, signal = null, gate = () =
           }
         }
       };
-      await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, worker));
+      await writePeopleRecords(db, records); // the batch in one transaction
       emit({ event: 'progress', done: total });
-      list = await missing(db, type, BATCH, tried);
     }
   }
   return total;

@@ -1,4 +1,11 @@
 export const IS_DEV = typeof __DEV__ !== 'undefined' ? __DEV__ : false;
+/** The platform of the build (tizen, webos, android, desktop). */
+export const PLATFORM = typeof __PLATFORM__ !== 'undefined' ? __PLATFORM__ : 'tizen';
+/**
+ * A TV (or a TV box): few, slow cores shared by the page and the workers. The background work asks the provider fewer things at a time
+ * there (services/backgroundLimits.js).
+ */
+export const ON_TV = PLATFORM !== 'desktop';
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0';
 
 /**

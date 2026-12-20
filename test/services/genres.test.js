@@ -56,6 +56,40 @@ describe('genre index', () => {
     expect(failing.getVodInfo).toHaveBeenCalledTimes(8);
     expect(messages.some((m) => /failed 8 times/.test(m || ''))).toBe(true);
   });
+  test('details the title details\' run read already: their genre and people, without asking the provider again', async () => {
+    const { db } = await setup([item(1, ''), item(2, ''), item(3, '')]);
+    const { dbPut } = await import('../../src/core/idb.js');
+    const { titlesByName, runPeopleBackfill } = await import('../../src/services/peopleIndex.js');
+    await dbPut(db, 'enrich', { key: 'movie:1', checkedAt: 1, genre: 'Dramma', cast: 'Ann Actor', director: 'Dee Rector' });
+    await dbPut(db, 'enrich', { key: 'movie:2', checkedAt: 1, genre: '', cast: '', director: '' }); // read: no genre
+    await dbPut(db, 'enrich', { key: 'movie:3', checkedAt: 1, genre: 'Horror' }); // read before the people were kept: asked
+    const xtream = fakeXtream({ 3: 'Horror' });
+    expect(await runGenreBackfill({ db, xtream, tmdb: null, language: 'it' })).toBe(3);
+    expect(xtream.getVodInfo.mock.calls.map((c) => c[0])).toEqual([3]);
+    expect((await listGenres(db, 'movie')).map((g) => g.key).sort()).toEqual(['dramma', 'horror']);
+    expect((await titlesByName(db, 'cast', 'Ann Actor')).map((r) => r.key)).toEqual(['movie:i1']);
+    // The people search: nothing left to ask (the genre search kept them all).
+    const again = fakeXtream({});
+    await runPeopleBackfill({ db, xtream: again });
+    expect(again.getVodInfo).not.toHaveBeenCalled();
+  });
+  test('a large catalog: the titles are read once and saved by batches (one transaction each), not one by one', async () => {
+    const { db } = await setup(Array.from({ length: 130 }, (_, i) => item(i + 1, '')));
+    const xtream = fakeXtream(Object.fromEntries(Array.from({ length: 130 }, (_, i) => [i + 1, i % 2 ? 'Azione' : ''])));
+    const writes = { genres: 0, people: 0 };
+    const transaction = db.transaction.bind(db);
+    db.transaction = (stores, mode) => {
+      if (mode === 'readwrite' && stores === 'entry_genre_tmdb') writes.genres += 1;
+      if (mode === 'readwrite' && stores === 'people') writes.people += 1;
+      return transaction(stores, mode);
+    };
+    expect(await runGenreBackfill({ db, xtream, tmdb: null, language: 'it', pace: { run: (fn) => fn() } })).toBe(130);
+    expect(writes.genres).toBe(3); // 60 + 60 + 10
+    expect(writes.people).toBe(3);
+    expect((await listGenres(db, 'movie')).map((g) => g.key)).toEqual(['azione']);
+    db.transaction = transaction;
+    expect(await runGenreBackfill({ db, xtream, tmdb: null, language: 'it' })).toBe(0); // all marked: nothing asked again
+  });
   const fakeTmdb = (genresById) => ({ enabled: true, details: jest.fn(async (type, id) => ({ genres: (genresById[id] || []).map((name) => ({ name })) })) });
   const fakeXtream = (genreById) => ({ getVodInfo: jest.fn(async (id) => ({ info: { genre: genreById[id] || '' } })), getSeriesInfo: jest.fn() });
 

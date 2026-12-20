@@ -28,7 +28,7 @@ export function createGenreIndex({ active, syncLog = null, getTmdbKey = () => ''
   let controller = null;
   let cancelled = false;
   let releaseTimer = null;
-  const holds = { busy: false, ui: false };
+  const holds = { busy: false, ui: false, user: false };
   const gate = createGate();
 
   function setPaused(paused) {
@@ -38,7 +38,7 @@ export function createGenreIndex({ active, syncLog = null, getTmdbKey = () => ''
     if (worker) worker.postMessage({ op: paused ? 'pause' : 'resume' });
   }
 
-  const refreshPause = () => setPaused(holds.busy || holds.ui);
+  const refreshPause = () => setPaused(holds.busy || holds.ui || holds.user);
 
   function watch() {
     clearInterval(watcher);
@@ -51,10 +51,16 @@ export function createGenreIndex({ active, syncLog = null, getTmdbKey = () => ''
   }
 
   /**
-   * Makes the background download wait while something else needs the network: `reason` "ui" is the user
-   * browsing (visible cards, an open page: asked from TMDB at once), released a moment after the last request.
+   * Makes the background download wait while something else needs the network or the processor: `reason` "ui" is the user browsing
+   * (visible cards, an open page: asked from TMDB at once), released a moment after the last request; "user" the remote in use
+   * (activityHold.js: held while keys are pressed, released when the remote rests).
    */
   function hold(reason, on) {
+    if (reason === 'user') {
+      holds.user = Boolean(on);
+      refreshPause();
+      return;
+    }
     if (reason !== 'ui') return;
     clearTimeout(releaseTimer);
     if (on) {

@@ -29,6 +29,7 @@
     "perf": "node scripts/mock-xtream/perf.js",
     "perf:compare": "node scripts/mock-xtream/compare.js",
     "bench": "node scripts/mock-xtream/bench.js",
+    "perf:bg": "node scripts/mock-xtream/bgperf.js",
     "format": "prettier --write \"src/**/*.{js,scss,json}\" \"test/**/*.js\"",
     "screenshots": "node scripts/screenshots.js",
     "store-assets": "node scripts/store-assets.js"

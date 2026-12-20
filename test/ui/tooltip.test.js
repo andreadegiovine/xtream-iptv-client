@@ -1,4 +1,4 @@
-import { setTip, placeTip, startTooltips, TIP_DELAY } from '../../src/ui/tooltip.js';
+import { setTip, placeTip, startTooltips, refreshTips, TIP_DELAY } from '../../src/ui/tooltip.js';
 
 const view = { width: 1920, height: 1080 };
 
@@ -66,6 +66,7 @@ describe('the floating box', () => {
     controls.appendChild(a);
     document.body.appendChild(controls);
     a.classList.add('focused');
+    refreshTips(); // the focus manager after a focus change made by code
     jest.advanceTimersByTime(TIP_DELAY + 600);
     expect(box().classList.contains('shown')).toBe(true);
     setTip(a, 'Play');
@@ -86,5 +87,39 @@ describe('the floating box', () => {
     jest.advanceTimersByTime(TIP_DELAY + 600);
     expect(box().textContent).toBe('Search');
     expect(box().classList.contains('down')).toBe(true);
+  });
+});
+
+describe('tooltips without polling', () => {
+  let stop;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    stop = startTooltips();
+  });
+  afterEach(() => {
+    stop();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  test('the focus on an element without a tooltip (a card): the layout is never read, however long it stays', () => {
+    const rect = jest.spyOn(Element.prototype, 'getBoundingClientRect');
+    const card = document.createElement('div');
+    card.className = 'card focused';
+    document.body.appendChild(card);
+    document.dispatchEvent(new KeyboardEvent('keydown'));
+    jest.advanceTimersByTime(60000);
+    expect(rect).not.toHaveBeenCalled();
+  });
+
+  test('a focus moved by code shows the tooltip of the element it lands on', () => {
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 500, bottom: 560, left: 900, right: 1000, width: 100, height: 60 });
+    const a = setTip(document.createElement('button'), 'Back');
+    document.body.appendChild(a);
+    a.classList.add('focused');
+    refreshTips();
+    jest.advanceTimersByTime(TIP_DELAY + 300);
+    expect(document.querySelector('.tooltip').classList.contains('shown')).toBe(true);
   });
 });
