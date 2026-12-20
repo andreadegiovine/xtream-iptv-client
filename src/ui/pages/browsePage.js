@@ -688,11 +688,9 @@ export function createBrowsePage(ctx, params = {}) {
         rebuildSidebar(item.kind, item.slot || 0);
         return;
       }
-      // OK on the entry already on screen: into its grid (or guide) as it is, without reading it again.
-      if (i === selected) {
-        if (isGuideKind(item.kind) && guide && guide.count && ctx.focus.focus(GUIDE_ZONE, 0)) return;
-        if (!isGuideKind(item.kind) && entries.length && ctx.focus.focus(GRID_ZONE, Math.min(gridZone.index, entries.length - 1))) return;
-      }
+      // OK on the guide already on screen: into it as it is. On a grid already on screen: the same cards from their top (the first card;
+      // the rows taken out of the page come back), as moving to the sidebar and the top bar leaves the cards where they were.
+      if (i === selected && isGuideKind(item.kind) && guide && guide.count && ctx.focus.focus(GUIDE_ZONE, 0)) return;
       selected = i;
       catNodes.forEach((node, n) => node.classList.toggle('current', n === i));
       syncFavorite();

@@ -1446,3 +1446,9 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - Tests (840): the poster states, tooltips without polling (the layout is not read while a card holds the focus), the activity hold, the pause of the title details and genre workers, the wait for the end of the title details, the reuse of details already read, the batched writes.
 - Not verified on the TV.
 
+### Patch 242 — The cards keep their scroll when the focus goes to the sidebar or the top bar
+- Pages with a sidebar (Movies, TV Series, Live TV, Collections, Settings): scrolled down the cards, Left to the sidebar moved the cards (about 100 px: the page tried to show the sidebar entry, which is sticky and always in view) and Up to the top bar sent the page back to its top while the rows taken out of the page (the grid's window) were still a spacer: from about the 7th row down, an empty area above the cards. Now the focus of the sidebar never moves the page (`FocusManager`: `.browse-cats`), nor does Up from it to the top bar (the "back to the top first" rule stays for the other zones); Back (grid → sidebar → top bar) leaves the cards as they were too.
+- The cards move only when a sidebar entry is opened: another entry shows its cards from the top; OK on the entry already on screen shows its cards again from the top (first card focused, the rows taken out come back). It used to go back into the grid where it was.
+- Checked in the browser with the mock (600 movies, 8 rows down): scroll 2,879 px kept on the sidebar, the top bar, Back and back into the grid; OK on "Show all" and on a genre: top, no spacer. Test of the focus manager (it failed before the change).
+- Not verified on the TV.
+

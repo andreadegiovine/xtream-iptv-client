@@ -81,8 +81,16 @@ function gapBetween(here, target, view, down) {
 function reveal(zone) {
   if (typeof document !== 'undefined' && document.body && document.body.classList.contains('pointer-mode')) return;
   const node = zone.nodes ? (zone.nodes() || [])[zone.index] : null;
-  if (node && node.closest && node.closest('.page')) ensureVisible(node);
+  if (node && node.closest && node.closest('.page') && !inFixedSidebar(node)) ensureVisible(node);
 }
+
+/**
+ * The sidebar of the pages with one (Movies, Series, Live TV, Collections, Settings: `.browse-cats`) stays in view while the page scrolls
+ * (sticky) and scrolls its own entries (revealNearest): its focus never moves the page, nor does Up from it to the top bar. The cards
+ * keep their scroll until an entry is opened (new cards, or the same ones from their top).
+ */
+const FIXED_SIDEBAR = '.browse-cats';
+const inFixedSidebar = (node) => Boolean(node && node.closest && node.closest(FIXED_SIDEBAR));
 
 /** Scrolls the box by a step; false when it is already at that end. */
 function scrollStep(box, down) {
@@ -243,7 +251,7 @@ export class FocusManager {
 
     // Up out of the page (to the top bar) while the page is scrolled: first the page goes back to its top, as if an invisible element
     // above its content took the focus (what is above the first focusable element is seen again); the next Up leaves.
-    if (box && !down && box.scrollTop > 0 && !this.insideBox(this.links.get(zone.id) && this.links.get(zone.id)[dir], box)) {
+    if (box && !down && box.scrollTop > 0 && !inFixedSidebar(here) && !this.insideBox(this.links.get(zone.id) && this.links.get(zone.id)[dir], box)) {
       box.scrollTop = 0;
       return true;
     }
