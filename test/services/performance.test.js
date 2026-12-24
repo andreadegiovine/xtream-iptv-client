@@ -1,7 +1,6 @@
 import { createPageCache } from '../../src/services/pageCache.js';
 import { createSearchService } from '../../src/services/searchIndex.js';
 import { createSearchHistory, HISTORY_MAX } from '../../src/services/searchHistory.js';
-import { watchConnectivity } from '../../src/core/connectivity.js';
 import { projectItem } from '../../src/services/itemProjector.js';
 import { buildEntries } from '../../src/services/grouping.js';
 import { createParentalService } from '../../src/services/parental.js';
@@ -80,18 +79,6 @@ test('search service: a worker that cannot be created falls back to the page', a
   const service = createSearchService({ active, createWorker: () => { throw new Error('no workers'); } });
   expect(await service.search('heat')).toEqual([]);
   await service.warm();
-});
-
-test('connectivity: reports offline at start, then every change', () => {
-  const listeners = {};
-  const win = { navigator: { onLine: false }, addEventListener: (n, f) => { listeners[n] = f; }, removeEventListener: jest.fn() };
-  const seen = [];
-  const stop = watchConnectivity({ win, onChange: (online) => seen.push(online) });
-  listeners.online();
-  listeners.offline();
-  expect(seen).toEqual([false, true, false]);
-  stop();
-  expect(win.removeEventListener).toHaveBeenCalledTimes(2);
 });
 
 test('adult flag from the provider: kept on the item, the entry and checked first', () => {

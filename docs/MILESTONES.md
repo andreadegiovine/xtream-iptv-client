@@ -1452,3 +1452,13 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - Checked in the browser with the mock (600 movies, 8 rows down): scroll 2,879 px kept on the sidebar, the top bar, Back and back into the grid; OK on "Show all" and on a genre: top, no spacer. Test of the focus manager (it failed before the change).
 - Not verified on the TV.
 
+
+### Patch 243 — Connection notice that goes away on Fire TV, version tags on cards and title page, full title of a card
+- **"No internet connection" that stayed for ever (Fire TV):** the notice was closed only by the browser's `online` event, which a WebView may never send (and `navigator.onLine` may stay false) after the connection is back. Now, while the device is said to be offline, the app checks by itself every 5 s, and when it comes back to the screen: `navigator.onLine`, then a real request (`version.json` of the updates, any answer counts). A first request also confirms the loss before the notice is shown, so a browser that wrongly says offline shows nothing. No request is made while online (`core/connectivity.js`).
+- **Version tags on the cards:** beside the year, what the provider's name says the film or series is (4K, FHD, ITA, IT...): "2022 · 4K ITA". Two titles with the same name that are not one entry (no TMDB id from the provider) can now be told apart. A film with several versions shows the tags of all of them, a series the ones of the version that plays.
+- **On the title page** the tags of the selected version are beside the title, also when the title comes from TMDB, and change with the version chosen.
+- Tags that the title already shows are not repeated ("clean titles" off).
+- A two-letter language code at the end of a name counts only in capitals in a name that is not all in capitals: "The Last of Us" is not a "US" version (it was, in the version list).
+- **Full title of a card:** when the focus rests for 2 s on a card whose title is cut, a tooltip shows it whole (the box, the place and the delay of the guide's programmes: above, below without room). Every card: films, series, episodes, channels, people, collections. The title is measured once, when the 2 s are over; going through the cards measures nothing (`setCutTip`, `ui/tooltip.js`).
+- Checked in the browser with the mock: `offline` event, then the network back with `onLine` stuck and no `online` event: the notice goes at the next check; two "Pinocchio (2022)" told apart in the grid and on the title page. A cut title shows its tooltip, one that fits does not. Tests of all three (854).
+- Not verified on the TV.

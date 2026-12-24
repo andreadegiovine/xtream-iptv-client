@@ -37,11 +37,14 @@ export function versionTags(raw) {
   const lead = /^\s*([A-Za-z]{2,5})\s*[-:–—|]\s+/.exec(text);
   if (lead && LANG_CODES.has(lead[1].toLowerCase())) found.push(lead[1].toLowerCase());
   const words = text.replace(/[[(|][^[\]()|]*[\])|]/g, ' ').split(/\s+/).filter(Boolean);
+  // A two-letter code at the end is a language only in capitals, in a name that is not all in capitals: "Matrix IT", not "The Last of Us".
+  const isTitleWord = (word) => word.length === 2 && LANG_CODES.has(word.toLowerCase()) && (word !== word.toUpperCase() || text === text.toUpperCase());
   const trailing = [];
   for (let i = words.length - 1; i > 0; i -= 1) {
-    const word = words[i].replace(SEPARATORS, '').toLowerCase();
+    const raw = words[i].replace(SEPARATORS, '');
+    const word = raw.toLowerCase();
     if (!word) continue;
-    if (!known(word)) break;
+    if (!known(word) || isTitleWord(raw)) break;
     trailing.unshift(word);
   }
   found.push(...trailing);

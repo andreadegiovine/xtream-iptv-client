@@ -50,7 +50,8 @@ import { createTmdbClient } from './services/tmdbClient.js';
 import { createApiKeys } from './services/apiKeys.js';
 import { createTmdbService } from './services/tmdbService.js';
 import { createActiveProvider } from './services/activeProvider.js';
-import { watchConnectivity } from './core/connectivity.js';
+import { watchConnectivity, createProbe } from './core/connectivity.js';
+import { UPDATE_URL } from './services/updates.js';
 import { createPageCache } from './services/pageCache.js';
 import { createSearchHistory } from './services/searchHistory.js';
 import { createSearchWorker } from './services/createSearchWorker.js';
@@ -744,6 +745,7 @@ async function boot() {
   // Offline: a notice that stays until the connection is back (it is also shown over a video: playback needs the network).
   let offlineNotice = null;
   watchConnectivity({
+    probe: createProbe({ url: UPDATE_URL }),
     onChange: (online) => {
       if (!online) {
         offlineNotice = notices.show({ type: 'warning', message: t('notice.offline'), permanent: true, key: 'offline', scope: 'playback' });

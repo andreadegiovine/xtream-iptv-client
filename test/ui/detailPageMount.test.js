@@ -3,6 +3,7 @@ import { FocusManager } from '../../src/ui/focus/FocusManager.js';
 
 const entries = {
   'movie:1': { key: 'movie:1', type: 'movie', name: 'The Film', year: 2001, rating: 7.5, defaultId: 1, members: [{ id: 1 }], categoryIds: ['c1'] },
+  'movie:2': { key: 'movie:2', type: 'movie', name: 'Pinocchio', tmdbId: 9, year: 2022, defaultId: 2, members: [{ id: 2, tags: ['4K', 'ITA'] }, { id: 3, tags: ['FHD'] }], categoryIds: ['c1'] },
   'series:5': { key: 'series:5', type: 'series', name: 'The Show', year: 2010, defaultId: 5, members: [{ id: 5 }], categoryIds: ['c1'] },
 };
 jest.mock('../../src/services/catalogQuery.js', () => ({
@@ -99,4 +100,21 @@ test('details that do not arrive: asked three times, then "could not be read" wi
   page.destroy();
   page.el.remove();
   jest.useRealTimers();
+});
+
+test('the tags of the selected version beside the title, also when the title comes from TMDB', async () => {
+  const ctx = makeCtx();
+  ctx.meta = { forEntry: async () => ({ title: 'Pinocchio by Guillermo', year: 2022 }) };
+  const page = mount(ctx, 'movie:2');
+  await settle();
+  const tags = () => Array.from(page.el.querySelectorAll('.detail-title .title-tag')).map((node) => node.textContent);
+  expect(page.el.querySelector('.detail-title').textContent).toBe('Pinocchio by Guillermo 4K ITA');
+  expect(tags()).toEqual(['4K', 'ITA']);
+  ctx.dialogs.choose.mockResolvedValue(3);
+  ctx.focus.focus('detailVersion', 0);
+  ctx.focus.handle('enter');
+  await settle();
+  expect(tags()).toEqual(['FHD']);
+  page.destroy();
+  page.el.remove();
 });

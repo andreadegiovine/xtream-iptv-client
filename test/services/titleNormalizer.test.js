@@ -51,6 +51,10 @@ describe('versionTags', () => {
     ['|IT| Matrix CAM', ['IT', 'CAM']],
     ['Spider-Man: No Way Home (2021) [HD ENG]', ['HD', 'ENG']],
     ['Matrix', []],
+    ['Matrix IT', ['IT']],
+    ['The Last of Us', []],
+    ['THE LAST OF US', []],
+    ['IT - Deliver Us (2023) 4K', ['IT', '4K']],
     ['Blade Runner 2049', []],
     ['Heat (Director\'s Cut)', []],
   ])('%s', (name, tags) => {

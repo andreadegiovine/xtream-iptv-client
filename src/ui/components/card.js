@@ -6,6 +6,8 @@ import { lazySrc, markShown, wasShown, clearNode, dropNode } from '../lazyImage.
 import { i18n, t } from '../../i18n/index.js';
 import { formatNumber } from '../../core/format.js';
 import { rotatePoster } from './imageRotator.js';
+import { entryTags } from '../streamLabel.js';
+import { setCutTip } from '../tooltip.js';
 
 let isAdultEntry = () => false;
 /** The app tells the cards which entries are adult content: their poster is never shown (a lock stands in for it). */
@@ -13,11 +15,12 @@ export function setAdultCheck(fn) {
   isAdultEntry = typeof fn === 'function' ? fn : () => false;
 }
 
-/** "2019 · S7 · E87": year, then seasons/episodes for series, then an optional tag. A `subtitle` (e.g. the program on air) replaces all. */
-export function cardMeta({ year, seasons, episodes, tag, subtitle } = {}) {
+/** "2019 · 4K ITA · S7 · E87": year, what the version is (`versions`), then seasons/episodes for series, then an optional tag. A `subtitle` (e.g. the program on air) replaces all. */
+export function cardMeta({ year, versions, seasons, episodes, tag, subtitle } = {}) {
   if (subtitle) return subtitle;
   const parts = [];
   if (year) parts.push(String(year));
+  if (versions) parts.push(versions);
   if (seasons) parts.push(`S${seasons}`);
   if (episodes) parts.push(`E${episodes}`);
   if (tag) parts.push(tag);
@@ -57,7 +60,8 @@ export function createCard(entry, type, meta = {}) {
   else if (TYPE_ICON[type]) poster.appendChild(createPlaceholder({ icon: TYPE_ICON[type], className: 'media-type' }));
   poster.append(badges, statusBadge, bar);
   const el = h('div', { class: `card ${type}${meta.square ? ' square' : ''}` }, poster, title, sub); // `square`: the logo box of Live TV channels
-  const state = { year: entry.year, seasons: null, episodes: null, tag: '', subtitle: '', count: null, countLoading: false };
+  setCutTip(el, '.card-title'); // the full title, when the card cuts it
+  const state = { year: entry.year, versions: entryTags(entry).join(' '), seasons: null, episodes: null, tag: '', subtitle: '', count: null, countLoading: false };
   let img = null;
   let rotation = null; // a collection card: its poster changes among the pictures of its titles
 
