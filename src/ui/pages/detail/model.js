@@ -34,12 +34,13 @@ export const seasonsLabel = (count) => t('detail.seasons', { count });
 export const episodesLabel = (count) => t('detail.episodes', { count });
 
 /**
- * Line under the title: year, rating, then duration (movies) or seasons + episodes (series).
+ * Line under the title: year, what the only file is (`versions`: "4K ITA"), rating, then duration (movies) or seasons + episodes (series).
  * Returns [{ kind: 'text' | 'rating', text }] so the rating can get its star icon.
  */
-export function detailMetaParts({ type, year, rating, runtime, seasons, episodes, providers = [] }) {
+export function detailMetaParts({ type, year, versions, rating, runtime, seasons, episodes, providers = [] }) {
   const parts = [];
   if (year) parts.push({ kind: 'text', text: String(year) });
+  if (versions) parts.push({ kind: 'text', text: versions });
   const stars = formatRating(rating);
   if (stars) parts.push({ kind: 'rating', text: stars });
   // The providers that have the title (only given with several active), right after the rating.

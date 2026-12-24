@@ -5,7 +5,7 @@ import { createHint } from '../atoms/hint.js';
 import { createHeading } from '../atoms/heading.js';
 import { createPlaceholder } from '../atoms/placeholder.js';
 import { createMetaSeparator, createMetaRating, createMetaText, createMetaTmdb } from '../atoms/metaParts.js';
-import { streamLabel, sourceNames, tagsBeside } from '../streamLabel.js';
+import { streamLabel, sourceNames, entryTags } from '../streamLabel.js';
 import { decodeId, decodeCategory } from '../../services/catalogUnion.js';
 import { cssUrl } from '../cssUrl.js';
 import { isEmptySeries, markUnavailable } from '../../services/unavailable.js';
@@ -718,14 +718,10 @@ export function createDetailPage(ctx, params) {
   function fillText() {
     poster.classList.toggle('square', Boolean(entry && entry.type === 'live'));
     const d = data();
-    clear(titleEl);
-    titleEl.appendChild(document.createTextNode(d.title));
-    // What the selected version is (4K, ITA...), from the provider's name: also beside a title that comes from TMDB.
-    const tags = entry && entry.type !== 'live' && selectedMember ? tagsBeside(selectedMember.tags, d.title) : [];
-    tags.forEach((tag) => titleEl.append(' ', h('span', { class: 'title-tag', text: tag })));
+    titleEl.textContent = d.title;
     clear(metaEl);
     // Enriched by TMDB (its metadata is here): its logo first.
-    const parts = (meta ? [{ kind: 'tmdb' }] : []).concat(detailMetaParts({ type: entry && entry.type, ...d, providers: titleProviders() }));
+    const parts = (meta ? [{ kind: 'tmdb' }] : []).concat(detailMetaParts({ type: entry && entry.type, ...d, versions: entryTags(entry, d.title), providers: titleProviders() }));
     parts.forEach((part, i) => {
       if (i > 0) metaEl.appendChild(createMetaSeparator());
       metaEl.appendChild(part.kind === 'tmdb' ? createMetaTmdb() : part.kind === 'rating' ? createMetaRating(part.text) : createMetaText(part.text));

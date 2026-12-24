@@ -70,13 +70,13 @@ test('a picture that fails after the card let it go does not break (going back t
   expect(card.el.querySelector('img')).not.toBeNull(); // shown again when the card comes back
 });
 
-test('the version of a film or series beside the year; not what the title already says', () => {
+test('what the only file of a film or series is beside the year; not with several versions, nor what the title already says', () => {
   const metaOf = (entry, type = 'movie') => createCard({ type, icon: '', year: 2022, defaultId: 1, ...entry }, type).el.querySelector('.card-meta').textContent;
   expect(metaOf({ name: 'Pinocchio', members: [{ id: 1, tags: ['4K', 'ITA'] }] })).toBe('2022 · 4K ITA');
   expect(metaOf({ name: 'Pinocchio', members: [{ id: 1 }] })).toBe('2022');
-  expect(metaOf({ name: 'Pinocchio', members: [{ id: 1, tags: ['4K', 'ITA'] }, { id: 2, tags: ['FHD', 'ITA'] }] })).toBe('2022 · 4K ITA FHD'); // all the versions
+  expect(metaOf({ name: 'Pinocchio', members: [{ id: 1, tags: ['4K', 'ITA'] }, { id: 2, tags: ['FHD', 'ITA'] }] })).toBe('2022'); // in the version list
   expect(metaOf({ name: 'Pinocchio (2022) 4K', members: [{ id: 1, tags: ['4K'] }] })).toBe('2022'); // "clean titles" off
   expect(metaOf({ name: 'The Last of Us', members: [{ id: 1, tags: ['US'] }] }, 'series')).toBe('2022'); // saved before the fix of versionTags
-  expect(metaOf({ name: 'Dark', members: [{ id: 1, tags: ['HD'] }, { id: 2, tags: ['4K'] }] }, 'series')).toBe('2022 · HD'); // the one that plays
+  expect(metaOf({ name: 'Dark', members: [{ id: 1, tags: ['HD'] }] }, 'series')).toBe('2022 · HD');
   expect(metaOf({ name: 'Rai 1', year: null, members: [{ id: 1, tags: ['HD'] }] }, 'live')).toBe('');
 });

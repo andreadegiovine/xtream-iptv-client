@@ -1462,3 +1462,9 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - **Full title of a card:** when the focus rests for 2 s on a card whose title is cut, a tooltip shows it whole (the box, the place and the delay of the guide's programmes: above, below without room). Every card: films, series, episodes, channels, people, collections. The title is measured once, when the 2 s are over; going through the cards measures nothing (`setCutTip`, `ui/tooltip.js`).
 - Checked in the browser with the mock: `offline` event, then the network back with `onLine` stuck and no `online` event: the notice goes at the next check; two "Pinocchio (2022)" told apart in the grid and on the title page. A cut title shows its tooltip, one that fits does not. Tests of all three (854).
 - Not verified on the TV.
+
+### Patch 244 — Version tags only for titles with a single file, after the year
+- The tags of patch 243 (4K, FHD, ITA, IT...) are shown only for the films and series with a single file: on the cards and on the title page, in both places in the line under the title, after the year ("2022 · 4K ITA"). The badge beside the title of the title page is gone.
+- Titles with several versions show none there: each version has its own tags in the version list, as before.
+- Checked in the browser with the mock; tests updated.
+- Not verified on the TV.

@@ -15,7 +15,7 @@ export function setAdultCheck(fn) {
   isAdultEntry = typeof fn === 'function' ? fn : () => false;
 }
 
-/** "2019 · 4K ITA · S7 · E87": year, what the version is (`versions`), then seasons/episodes for series, then an optional tag. A `subtitle` (e.g. the program on air) replaces all. */
+/** "2019 · 4K ITA · S7 · E87": year, what its only file is (`versions`, entryTags), then seasons/episodes for series, then an optional tag. A `subtitle` (e.g. the program on air) replaces all. */
 export function cardMeta({ year, versions, seasons, episodes, tag, subtitle } = {}) {
   if (subtitle) return subtitle;
   const parts = [];
@@ -61,7 +61,7 @@ export function createCard(entry, type, meta = {}) {
   poster.append(badges, statusBadge, bar);
   const el = h('div', { class: `card ${type}${meta.square ? ' square' : ''}` }, poster, title, sub); // `square`: the logo box of Live TV channels
   setCutTip(el, '.card-title'); // the full title, when the card cuts it
-  const state = { year: entry.year, versions: entryTags(entry).join(' '), seasons: null, episodes: null, tag: '', subtitle: '', count: null, countLoading: false };
+  const state = { year: entry.year, versions: entryTags(entry), seasons: null, episodes: null, tag: '', subtitle: '', count: null, countLoading: false };
   let img = null;
   let rotation = null; // a collection card: its poster changes among the pictures of its titles
 
