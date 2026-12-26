@@ -83,9 +83,12 @@ test('what the only file of a film or series is beside the year; not with severa
 
 test('the title is in a box of its own inside the title line (it grows over the poster with the focus); no tooltip', () => {
   const card = createCard({ name: 'A long title', icon: '' }, 'movie');
-  expect(card.el.querySelector('.card-title > .card-title-text').textContent).toBe('A long title');
+  expect(card.el.querySelector('.card-title .card-title-text').textContent).toBe('A long title');
   card.update({ title: 'Another' });
   expect(card.el.querySelector('.card-title').textContent).toBe('Another');
   expect(card.el.querySelectorAll('.card-title-text').length).toBe(1);
   expect(card.el.hasAttribute('data-tip')).toBe(false);
+  card.update({ progress: 0.4 });
+  expect(card.el.classList.contains('has-progress')).toBe(true);
+  expect(card.el.querySelector('.card-title-box > .card-progress span').style.width).toBe('40%'); // it goes up with the title
 });

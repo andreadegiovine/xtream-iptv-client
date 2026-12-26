@@ -49,16 +49,17 @@ export function createCard(entry, type, meta = {}) {
   const favoriteBadge = h('div', { class: 'card-badge card-favorite' }, icon('heart'));
   const badges = h('div', { class: 'card-badges' }, ratingBadge, favoriteBadge); // top right: rating, then the heart under it
   const statusBadge = h('div', { class: 'card-badge card-status' });
-  const titleText = h('span', { class: 'card-title-text' }); // with the focus it grows over the poster to show a cut title whole (stylesheet)
-  const title = h('div', { class: 'card-title' }, titleText);
-  const sub = h('div', { class: 'card-meta' });
+  const titleText = h('span', { class: 'card-title-text' });
   const bar = h('div', { class: 'card-progress' }, h('span'));
+  // With the focus the box grows over the poster to show a cut title whole; the progress bar, on the poster just above it, goes up with it (stylesheet).
+  const title = h('div', { class: 'card-title' }, h('div', { class: 'card-title-box' }, bar, titleText));
+  const sub = h('div', { class: 'card-meta' });
   const locked = Boolean(entry && isAdultEntry(entry));
   if (locked) poster.appendChild(createPlaceholder({ icon: 'lock', className: 'locked' }));
   else if (meta.placeholder) poster.appendChild(createPlaceholder({ icon: meta.placeholder }));
   // No picture (yet, or none at all): the icon of the media type on the poster's background, as the genre cards have; a picture covers it.
   else if (TYPE_ICON[type]) poster.appendChild(createPlaceholder({ icon: TYPE_ICON[type], className: 'media-type' }));
-  poster.append(badges, statusBadge, bar);
+  poster.append(badges, statusBadge);
   const el = h('div', { class: `card ${type}${meta.square ? ' square' : ''}` }, poster, title, sub); // `square`: the logo box of Live TV channels
   const state = { year: entry.year, versions: entryTags(entry), seasons: null, episodes: null, tag: '', subtitle: '', count: null, countLoading: false };
   let img = null;

@@ -1474,3 +1474,8 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - Stylesheet only (`.card-title-text`): no measure and no timer. Every card: films, series, episodes, channels, people, collections (in the guide the focus is on the programmes, which keep their tooltip).
 - Checked in the browser with the mock.
 - Not verified on the TV.
+
+### Patch 246 — The progress bar goes up with a title that grows over the poster
+- A film or episode already started: with the focus, the title that grows over the poster (patch 245) covered the progress bar. The bar is now part of the title's box and stays just above it: at the poster's bottom edge as before, higher when the title takes more lines.
+- Stylesheet only, no measure. Checked in the browser with the mock.
+- Not verified on the TV.

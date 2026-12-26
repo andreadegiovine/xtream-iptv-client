@@ -1,4 +1,4 @@
-// Search status and the progress bar inside posters.
+// Search status and the progress bar of the cards.
 @use 'tokens' as *;
 
 // ---- search ----
@@ -10,13 +10,12 @@
   }
 }
 
-// Inside the poster, along its bottom edge: same margins as the badges (8px).
+// On the poster, along its bottom edge, or above the title grown over it (.card-title-box): same margins as the badges (8px).
 .card-progress {
   position: absolute;
   right: 8px;
-  bottom: 8px;
+  bottom: calc(100% + 8px);
   left: 8px;
-  z-index: 1;
   display: none;
   height: 5px;
   border-radius: 3px;
