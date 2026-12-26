@@ -25,6 +25,11 @@ export function createSearchHistory({ db }) {
       cache = [clean].concat(list.filter((x) => !same(x, clean))).slice(0, HISTORY_MAX);
       await kvSet(db, KEY, cache);
     },
+    /** Takes one search out of the list. */
+    async remove(text) {
+      cache = (await load()).filter((x) => !same(x, String(text || '').trim()));
+      await kvSet(db, KEY, cache);
+    },
     async clear() {
       cache = [];
       await kvSet(db, KEY, cache);

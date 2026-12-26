@@ -21,6 +21,8 @@ export function setHidden(next) {
 }
 /** Is this entry key hidden from the profile? */
 export const isHidden = (key) => Boolean(hidden && hidden.has(key));
+/** Some titles are not shown (a kids profile). */
+export const hasHidden = () => Boolean(hidden && hidden.size);
 /** The keys the profile may see. */
 export const visibleKeys = (keys) => (hidden ? keys.filter((key) => !hidden.has(key)) : keys);
 const categoryKey = (row) => row.key || `${row.type}:${row.id}`;

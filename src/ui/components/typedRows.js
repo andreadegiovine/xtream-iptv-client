@@ -40,21 +40,26 @@ export function createTypedRows(ctx, { prefix, onOpen, limit = 500, hideFavorite
     clearNode(el);
   }
 
+  /** What a carousel shows for an entry: { entry, type, meta? }. */
+  function toItem(entry, type) {
+    if (entry.type === 'collection') return { entry, type: 'movie', meta: { placeholder: 'folder', subtitle: entry.subtitle } }; // cards of a collection look like titles
+    if (entry.type === 'programme') return { entry, type: 'live', meta: { subtitle: entry.subtitle } }; // a guide programme: the channel's picture, its hours
+    if (entry.type === 'person' || entry.type === 'company') return { entry, type: 'cast', meta: { placeholder: entry.type === 'company' ? 'provider' : 'user', subtitle: entry.subtitle || '' } }; // a person / company (favourites, search): as the cast cards, its roles or counts under it
+    if (isFilterEntry(entry)) return { entry, type, meta: filterCardMeta(entry) };
+    return entry.roleText ? { entry, type, meta: { subtitle: entry.roleText } } : { entry, type }; // the person page: the role(s) under the card
+  }
+
   return {
     el,
-    set(entries) {
+    /** `more`: { type: (count) => Promise of the next entries } for the rows whose list goes on (read while scrolling). */
+    set(entries, { more = null } = {}) {
       clear();
       carousels = groupByType(entries, limit, order).map((group, index) => {
         const carousel = createCarousel({
           id: `${prefix}-${group.type}`,
           title: t(LABEL[group.type]),
-          items: group.entries.map((entry) => {
-            if (entry.type === 'collection') return { entry, type: 'movie', meta: { placeholder: 'folder', subtitle: entry.subtitle } }; // cards of a collection look like titles
-            if (entry.type === 'programme') return { entry, type: 'live', meta: { subtitle: entry.subtitle } }; // a guide programme: the channel's picture, its hours
-            if (entry.type === 'person' || entry.type === 'company') return { entry, type: 'cast', meta: { placeholder: entry.type === 'company' ? 'provider' : 'user', subtitle: entry.subtitle || '' } }; // a person / company (favourites, search): as the cast cards, its roles or counts under it
-            if (isFilterEntry(entry)) return { entry, type: group.type, meta: filterCardMeta(entry) };
-            return entry.roleText ? { entry, type: group.type, meta: { subtitle: entry.roleText } } : { entry, type: group.type }; // the person page: the role(s) under the card
-          }),
+          items: group.entries.map((entry) => toItem(entry, group.type)),
+          more: more && more[group.type] ? (offset, count) => more[group.type](count).then((list) => list.map((entry) => toItem(entry, group.type))) : null,
           onOpen: (item) => onOpen(item.entry),
           revealTop: index === 0,
           // Cards made while scrolling get the same badges and metadata as the first ones.

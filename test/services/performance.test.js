@@ -41,6 +41,9 @@ test('search history: 10 at most, newest first, no duplicates, short texts ignor
   expect(list).toHaveLength(HISTORY_MAX);
   expect(list[0]).toBe('FILM 5');
   expect(list.filter((x) => x.toLowerCase() === 'film 5')).toHaveLength(1);
+  await history.remove('FILM 5');
+  expect(await history.list()).toHaveLength(HISTORY_MAX - 1);
+  expect(await history.list()).not.toContain('FILM 5');
   await history.clear();
   expect(await history.list()).toEqual([]);
 });

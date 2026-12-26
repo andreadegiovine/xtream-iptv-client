@@ -105,15 +105,15 @@ describe('search page and top bar', () => {
     page.mount();
     await tick();
     expect(page.el.querySelectorAll('.search-recent .row')).toHaveLength(2);
-    expect(page.el.querySelector('.search-recent').style.display).toBe('');
+    expect(page.el.querySelector('.search-start').style.display).toBe('');
     expect(ctx.focus.zones.has('searchRecent')).toBe(true);
     page.showSkeleton();
-    expect(page.el.querySelector('.search-recent').style.display).toBe('none');
+    expect(page.el.querySelector('.search-start').style.display).toBe('none');
     expect(page.el.querySelector('.search-skeleton').style.display).toBe('');
     expect(ctx.focus.zones.has('searchRecent')).toBe(false);
     await page.showRecent();
     expect(page.el.querySelector('.search-skeleton').style.display).toBe('none');
-    expect(page.el.querySelector('.search-recent').style.display).toBe('');
+    expect(page.el.querySelector('.search-start').style.display).toBe('');
     page.destroy();
     page.el.remove();
   });
@@ -145,7 +145,7 @@ describe('search page and top bar', () => {
     document.body.appendChild(page.el);
     page.mount();
     await tick();
-    ctx.focus.focus('searchRecent', 1);
+    ctx.focus.focus('searchRecent', 2); // each search has two places: its row, its bin
     ctx.focus.handle(Action.ENTER);
     await tick();
     expect(setSearchText).toHaveBeenCalledWith('dune');
@@ -160,7 +160,7 @@ describe('search page and top bar', () => {
     const page = createSearchPage(ctx, {});
     page.mount();
     await tick();
-    expect(page.el.querySelector('.search-recent').style.display).toBe('none');
+    expect(page.el.querySelector('.search-start').style.display).toBe('none');
     page.destroy();
   });
 

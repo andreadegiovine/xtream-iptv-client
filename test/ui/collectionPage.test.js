@@ -64,9 +64,9 @@ test('search shows the collections whose name matches, and Favorites lists the f
   const search = createSearchPage(ctx, { query: 'marv' });
   search.mount();
   await tick();
-  const titles = Array.from(search.el.querySelectorAll('.carousel-title')).map((n) => n.textContent);
+  const titles = Array.from(search.el.querySelectorAll('.typed-rows .carousel-title')).map((n) => n.textContent);
   expect(titles[0]).toBe('Collections');
-  expect(search.el.querySelector('.carousel .card-title').textContent).toBe('Marvel');
+  expect(search.el.querySelector('.typed-rows .card-title').textContent).toBe('Marvel');
   search.destroy();
   const favorites = createFavoritesPage(ctx);
   favorites.mount();

@@ -150,6 +150,7 @@ See also `docs/MULTIPLATFORM.md`.
 
 - `field.js`, `formPage.js`: reusable text field, form (fields, action row) and framed page; `formModel` handles the focus (Down from the last field → Confirm).
 - Search: index in `search.worker.js` (fallback on the main thread), warmed up at startup and invalidated at every `catalogChanged()`; history in `searchHistory` (last 10); the page shows recents, skeleton or results.
+- Search page: since patch 247 it starts with the genres (chips) and the recent searches (each with its bin); "Genre:Horror" / "Genere:Horror" is a search by genre (`genreSearch.js`): every title of the genre, read while scrolling.
 - Adult: a mark of an admin first (either way: the detail page's shield button, `adultMarks` in the app database per provider, shared by every profile; a mark equal to the automatic check is removed), then the provider's `is_adult` flag, then a regex on the category name.
 - Images: loading at 600px, release at 1800px, `decoding=async`, skeleton on return.
 - `pageCache`: `sidebar:` and `page:` keys; suspended during catalog jobs, emptied at the end, on language change and on `catalogChanged()`.

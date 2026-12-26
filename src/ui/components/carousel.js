@@ -20,18 +20,19 @@ const SKELETON_CARDS = Math.ceil(VISIBLE_CARDS / 2);
  * Moving right, the focus goes to the middle of the row and stays there while the row scrolls under it; near the end of what was read,
  * grey placeholder cards follow while the next cards are read (the focus stops on the last real card until they come); at the real end
  * the placeholders go and the focus moves on to the last cards.
+ * `make(item)` → { el }: something else than a card (the genre chips of the search), `visible` of them on screen.
  */
-export function createCarousel({ id, title, items: given, onOpen, className = '', revealTop = false, startIndex = 0, more: moreItems = null, onAdded = null }) {
+export function createCarousel({ id, title, items: given, onOpen, className = '', revealTop = false, startIndex = 0, more: moreItems = null, onAdded = null, visible = VISIBLE_CARDS, make = null }) {
   const track = h('div', { class: 'carousel-track' });
   // A list given whole: the first cards now (at least up to the one the focus starts on), the others from the list while scrolling.
-  const firstCount = Math.max(VISIBLE_CARDS + AHEAD_CARDS, startIndex + VISIBLE_CARDS + AHEAD_CARDS);
+  const firstCount = startIndex + visible + AHEAD_CARDS;
   const items = moreItems ? given : given.slice(0, firstCount);
   const more = moreItems || (given.length > items.length ? (offset, count) => given.slice(offset, offset + count) : null);
   const cards = [];
   let skeletons = []; // placeholder cards after the last real one, while the next ones are read
   const add = (list) =>
     list.map((item) => {
-      const card = createCard(item.entry, item.type, item.meta);
+      const card = make ? make(item) : createCard(item.entry, item.type, item.meta);
       track.insertBefore(card.el, skeletons.length ? skeletons[0] : null);
       cards.push(card);
       return card;
@@ -87,7 +88,7 @@ export function createCarousel({ id, title, items: given, onOpen, className = ''
     // The focus can move over the whole row: a card not made yet is made when the focus reaches it.
     model: new ListModel({ orientation: 'horizontal', getCount: () => (moreItems ? items.length : given.length) }),
     onFocus: (i) => {
-      fill(i + VISIBLE_CARDS + AHEAD_CARDS);
+      fill(i + visible + AHEAD_CARDS);
       if (i >= cards.length - SKELETON_CARDS) showSkeletons(); // close to the last card read: placeholders while the next come
       if (!cards[i]) return;
       const node = cards[i].el;
@@ -103,7 +104,7 @@ export function createCarousel({ id, title, items: given, onOpen, className = ''
   zone.index = Math.max(0, Math.min(startIndex, (moreItems ? items : given).length - 1)); // where the focus lands when the row is reached
   // The row scrolled with the wheel or a finger (pointer mode): the next cards are made before its end is reached.
   track.addEventListener('scroll', () => {
-    if (track.scrollLeft + track.clientWidth > track.scrollWidth - 600) fill(cards.length + VISIBLE_CARDS);
+    if (track.scrollLeft + track.clientWidth > track.scrollWidth - 600) fill(cards.length + visible);
   });
   // Dragged sideways with the mouse (button held) or a finger: the row follows the pointer. A drag is not a click: the card under it does
   // not open. Up / down stays the page's own scroll (touch-action: pan-y).
@@ -151,6 +152,6 @@ export function createCarousel({ id, title, items: given, onOpen, className = ''
     true,
   );
   track.addEventListener('dragstart', (event) => event.preventDefault()); // no ghost image of a poster while dragging
-  fill(VISIBLE_CARDS + AHEAD_CARDS);
+  fill(visible + AHEAD_CARDS);
   return { el, zone, cards, items, fill };
 }

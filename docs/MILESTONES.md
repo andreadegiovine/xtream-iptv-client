@@ -1479,3 +1479,11 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - A film or episode already started: with the focus, the title that grows over the poster (patch 245) covered the progress bar. The bar is now part of the title's box and stays just above it: at the poster's bottom edge as before, higher when the title takes more lines.
 - Stylesheet only, no measure. Checked in the browser with the mock.
 - Not verified on the TV.
+
+### Patch 247 — Search page: genres, search by genre, recent searches that can be removed
+- **Start of the search page:** a "Genres" row of chips with every genre of the films and series of the catalog (once each, by name; a kids profile sees only the ones with titles it can see), then the "Recent searches" under their own title. The page is aligned with the results, no longer with the field.
+- **Search by genre:** OK on a genre writes "Genre:Horror" ("Genere:Horror" in Italian) in the field and shows every film and series of that genre, newest first, a row each: no limit of 100, the titles are read a few at a time while the row scrolls. It can be typed too, always as "Prefix:value": "Genre:" or "Genere:", in any language and case (without the colon it is a normal search). The format is fixed: other kinds of search can be added with their own prefix (`KINDS`). A part of the name works while typing: "Genere:fant" gives Fantasy and Fantascienza. A search by genre goes in the recent ones as the others (`services/genreSearch.js`).
+- **Bin beside each recent search** (the red delete button used elsewhere): it takes that search out at once; the focus stays on the bins, then goes to the genres.
+- The carousel can show something else than cards (`make`, `visible`); the rows of the results can go on reading (`more`).
+- Checked in the browser with the mock (3,000 films, 800 series), also back from a title opened far along a genre's row.
+- Not verified on the TV.

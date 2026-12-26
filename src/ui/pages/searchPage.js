@@ -2,6 +2,10 @@ import { h } from '../dom.js';
 import { createHint } from '../atoms/hint.js';
 import { createSkeletonLine } from '../atoms/skeleton.js';
 import { createListRow } from '../atoms/listRow.js';
+import { createHeading } from '../atoms/heading.js';
+import { createButton } from '../atoms/button.js';
+import { createChip } from '../atoms/chip.js';
+import { createCarousel, VISIBLE_CARDS, AHEAD_CARDS } from '../components/carousel.js';
 import { t, i18n } from '../../i18n/index.js';
 import { createTypedRows, SEARCH_ORDER } from '../components/typedRows.js';
 import { departmentLabel, personTitles } from './personPage.js';
@@ -10,20 +14,23 @@ import { makeSearchKey } from '../../services/titleNormalizer.js';
 import { SEARCH_BAR_ZONE } from '../components/topbar.js';
 import { createSkeletonCard } from '../components/card.js';
 import { collectionEntry } from '../../services/collections.js';
-import { getEntry, isHidden } from '../../services/catalogQuery.js';
+import { getEntry, isHidden, hasHidden } from '../../services/catalogQuery.js';
+import { parseSearchPrefix, matchGenres, uniteGenres, createEntryReader } from '../../services/genreSearch.js';
 import { log } from '../../core/logger.js';
 import { formatClockTime } from '../../core/clock.js';
 import { FocusZone } from '../focus/FocusManager.js';
-import { ListModel } from '../focus/models.js';
+import { GridModel } from '../focus/models.js';
 import { ensureVisible } from '../scroll.js';
 import { clearNode } from '../lazyImage.js';
 
 const PER_TYPE = 100; // results per type (the rows load their cards lazily)
 const RECENT_ZONE = 'searchRecent';
+const GENRES_ZONE = 'searchGenres';
+const GENRE_TYPES = ['movie', 'series'];
 
 /**
- * Search page: the last searches while nothing is typed, placeholders while a search runs, then the results as one carousel per type. The text field lives in the top bar:
- * it calls setQuery() while typing and focusResults() on Enter / Down.
+ * Search page: the genres of the catalog and the last searches while nothing is typed, placeholders while a search runs, then the results as one carousel per type. The text field lives in the top bar:
+ * it calls setQuery() while typing and focusResults() on Enter / Down. "Genre:Horror" (genreSearch.js) shows every film and series of a genre.
  */
 export function createSearchPage(ctx, params = {}) {
   const status = createHint({ className: 'search-status' });
@@ -121,12 +128,16 @@ export function createSearchPage(ctx, params = {}) {
   }
   const skeleton = h('div', { class: 'search-skeleton' }, createSkeletonLine({ className: 'title' }), h('div', { class: 'skeleton-row' }, [0, 1, 2, 3, 4, 5].map(() => createSkeletonCard())));
   skeleton.style.display = 'none';
+  // The start of the page (nothing typed): the genres as a row of chips, then the last searches, each with its bin.
+  const genresEl = h('div', { class: 'search-genres' });
   const recentList = h('div', { class: 'list search-recent-list' });
-  const recentEl = h('div', { class: 'search-recent' }, recentList);
-  recentEl.style.display = 'none';
-  let recentNodes = [];
+  const recentEl = h('div', { class: 'search-recent' }, createHeading({ text: t('search.recent'), className: 'carousel-title' }), recentList);
+  const startEl = h('div', { class: 'search-start' }, genresEl, recentEl);
+  startEl.style.display = 'none';
+  let recentNodes = []; // for each search: its row, its bin
   let recent = [];
   let recentRegistered = false;
+  let genreRow = null; // the carousel of the genres, while it is shown
   let query = '';
   let token = 0;
   let destroyed = false;
@@ -137,54 +148,139 @@ export function createSearchPage(ctx, params = {}) {
     return false;
   }
 
+  /** Runs a search picked on the page (a recent one, a genre): its text goes in the field of the top bar. */
+  function pick(text) {
+    if (ctx.setSearchText) ctx.setSearchText(text);
+    if (ctx.searchHistory) ctx.searchHistory.add(text).catch(() => undefined);
+    page.setQuery(text).then(() => rows.focusFirst());
+  }
+
   const recentZone = new FocusZone({
     id: RECENT_ZONE,
     nodes: () => recentNodes,
-    model: new ListModel({ orientation: 'vertical', getCount: () => recent.length }),
+    model: new GridModel({ columns: 2, getCount: () => recentNodes.length }),
     onFocus: (i) => {
       if (!recentNodes[i]) return;
       recentNodes[i].classList.add('focused');
-      ensureVisible(recentNodes[i], { first: i === 0 });
+      ensureVisible(recentNodes[i], { first: i < 2 });
     },
     onBlur: (i) => recentNodes[i] && recentNodes[i].classList.remove('focused'),
     onActivate: (i) => {
-      const text = recent[i];
+      const text = recent[Math.floor(i / 2)];
       if (!text) return;
-      if (ctx.setSearchText) ctx.setSearchText(text); // the text goes in the field of the top bar
-      if (ctx.searchHistory) ctx.searchHistory.add(text).catch(() => undefined);
-      page.setQuery(text).then(() => rows.focusFirst());
+      if (i % 2 === 0) pick(text);
+      else removeRecent(text, i).catch((err) => log.warn('Search not removed', err && err.message));
     },
   });
 
-  function hideRecent() {
-    recentEl.style.display = 'none';
+  /** The bin of a recent search: the focus stays on the bin that takes its place (the last one, then the genres or the field). */
+  async function removeRecent(text, index) {
+    await ctx.searchHistory.remove(text);
+    if (destroyed || !recentRegistered) return;
+    renderRecent(await ctx.searchHistory.list().catch(() => []));
+    if (recent.length) ctx.focus.focus(RECENT_ZONE, Math.min(index, recentNodes.length - 1));
+    else ctx.focus.focus(genreRow ? GENRES_ZONE : SEARCH_BAR_ZONE);
+  }
+
+  function renderRecent(list) {
+    recent = list;
+    clearNode(recentList);
+    recentNodes = [];
+    recent.forEach((text) => {
+      const row = createListRow({ label: text }).el;
+      const bin = createButton({ label: t('search.recentRemove'), icon: 'remove', variant: 'danger', iconOnly: true, className: 'panel-button' });
+      recentNodes.push(row, bin);
+      recentList.appendChild(h('div', { class: 'search-recent-item' }, row, bin));
+    });
+    recentEl.style.display = recent.length ? '' : 'none';
+    if (recent.length && !recentRegistered) {
+      ctx.focus.register(recentZone);
+      recentRegistered = true;
+    } else if (!recent.length && recentRegistered) {
+      ctx.focus.unregister(RECENT_ZONE);
+      recentRegistered = false;
+    }
+  }
+
+  function clearGenres() {
+    if (genreRow) ctx.focus.unregister(GENRES_ZONE);
+    genreRow = null;
+    clearNode(genresEl);
+  }
+
+  function renderGenres(genres) {
+    clearGenres();
+    if (!genres.length) return;
+    genreRow = createCarousel({
+      id: GENRES_ZONE,
+      title: t('detail.genres'),
+      items: genres,
+      visible: genres.length, // chips are small: all of them at once
+      make: (genre) => ({ el: createChip({ text: genre.name, link: true }) }),
+      onOpen: (genre) => pick(`${t('favorites.genre')}:${genre.name}`),
+      revealTop: true,
+      className: 'chips',
+    });
+    genresEl.appendChild(genreRow.el);
+    ctx.focus.register(genreRow.zone);
+  }
+
+  /** The genres of the films and series of the catalog, once each. */
+  async function allGenres() {
+    if (!ctx.genres) return [];
+    const lists = await Promise.all(GENRE_TYPES.map((type) => ctx.genres.list(type).catch(() => [])));
+    if (!hasHidden()) return uniteGenres(...lists);
+    // A kids profile: a genre whose titles are all hidden is not named.
+    const counts = await Promise.all(GENRE_TYPES.map((type) => ctx.genres.counts(type).catch(() => new Map())));
+    return uniteGenres(...lists.map((list, i) => list.filter((g) => counts[i].get(g.key))));
+  }
+
+  function hideStart() {
+    startEl.style.display = 'none';
+    clearGenres();
     if (recentRegistered) {
       ctx.focus.unregister(RECENT_ZONE);
       recentRegistered = false;
     }
   }
 
-  /** The last searches, as a list to pick from (nothing when there are none). */
-  async function showRecent() {
+  /** The start of the page: the genres and the last searches to pick from (nothing when there are none). */
+  async function showStart() {
     const mine = (token += 1);
     rows.set([]);
     skeleton.style.display = 'none';
     status.textContent = '';
-    const list = ctx.searchHistory ? await ctx.searchHistory.list().catch(() => []) : [];
+    const [list, genres] = await Promise.all([ctx.searchHistory ? ctx.searchHistory.list().catch(() => []) : [], allGenres()]);
     if (destroyed || mine !== token) return;
-    recent = list;
-    clearNode(recentList);
-    recentNodes = recent.map((text) => createListRow({ label: text }).el);
-    recentNodes.forEach((node) => recentList.appendChild(node));
-    recentEl.style.display = recent.length ? '' : 'none';
-    if (!recent.length) return;
-    if (!recentRegistered) {
-      ctx.focus.register(recentZone);
-      recentRegistered = true;
+    renderGenres(genres);
+    renderRecent(list);
+    startEl.style.display = genreRow || recent.length ? '' : 'none';
+    const zones = [genreRow && GENRES_ZONE, recent.length && RECENT_ZONE].filter(Boolean);
+    if (!zones.length) return;
+    if (ctx.linkSearchDown) ctx.linkSearchDown(zones[0]);
+    // Up from the first zone: the field again, without opening the keyboard (OK on it opens it).
+    ctx.focus.link(zones[0], 'up', SEARCH_BAR_ZONE);
+    if (zones[1]) {
+      ctx.focus.link(zones[0], 'down', zones[1]);
+      ctx.focus.link(zones[1], 'up', zones[0]);
     }
-    if (ctx.linkSearchDown) ctx.linkSearchDown(RECENT_ZONE);
-    // Up from the first recent search: the field again, without opening the keyboard (OK on it opens it).
-    ctx.focus.link(RECENT_ZONE, 'up', SEARCH_BAR_ZONE);
+  }
+
+  /** Every film and series of the genres a text names, newest first: a row each, read while scrolling. */
+  async function genreResults(text) {
+    const matched = matchGenres(await allGenres(), text);
+    const current = matched.length ? await ctx.active.get() : null;
+    if (!current) return { found: [], more: null };
+    const more = {};
+    const lists = await Promise.all(
+      GENRE_TYPES.map(async (type) => {
+        const keys = await Promise.all(matched.map((g) => ctx.genres.entryKeys(type, g.key)));
+        const reader = createEntryReader(Array.from(new Set([].concat(...keys))), (key) => getEntry(current.db, key));
+        more[type] = (count) => reader.next(count);
+        return reader.next(VISIBLE_CARDS + AHEAD_CARDS);
+      }),
+    );
+    return { found: [].concat(...lists), more };
   }
 
   /** Collections whose name matches, as card entries (shown first, in their own carousel). */
@@ -198,15 +294,24 @@ export function createSearchPage(ctx, params = {}) {
   let running = false; // a search is under way: its placeholders stay until it answers
 
   async function run() {
-    if (query.length < 2) {
-      await showRecent();
+    const special = parseSearchPrefix(query);
+    if (query.length < 2 || (special && !special.text)) {
+      await showStart();
       return;
     }
-    hideRecent();
+    hideStart();
     const mine = (token += 1);
     skeleton.style.display = '';
     running = true;
     try {
+      if (special && special.kind === 'genre') {
+        const byGenre = await genreResults(special.text);
+        if (destroyed || mine !== token) return;
+        rows.set(byGenre.found, { more: byGenre.more });
+        skeleton.style.display = 'none';
+        status.textContent = byGenre.found.length ? '' : t('common.empty');
+        return;
+      }
       // A kids profile: adult titles are never among the results.
       // The titles, the collections, the guide's programmes and the people are asked together.
       const [titles, collections, programmes, people] = await Promise.all([
@@ -229,30 +334,30 @@ export function createSearchPage(ctx, params = {}) {
   }
 
   const page = {
-    el: h('section', { class: 'page search' }, recentEl, status, skeleton, rows.el),
+    el: h('section', { class: 'page search' }, startEl, status, skeleton, rows.el),
     mount() {
       query = String(params.query || '').trim();
       run();
     },
     destroy() {
       destroyed = true;
-      hideRecent();
+      hideStart();
       rows.destroy();
     },
     /**
-     * Called at every keystroke (before the debounce): the placeholders replace the recent searches until the results arrive. The TV
+     * Called at every keystroke (before the debounce): the placeholders replace the start of the page until the results arrive. The TV
      * keyboard also sends an input event when it closes (Down / Done) without changing the text: then the results stay as they are.
      */
     showSkeleton(text) {
       if (text !== undefined && String(text).trim() === query && query.length >= 2) return;
-      hideRecent();
+      hideStart();
       status.textContent = '';
       skeleton.style.display = '';
     },
-    /** The field was emptied: the recent searches are back. */
+    /** The field was emptied: the genres and the recent searches are back. */
     showRecent() {
       query = '';
-      return showRecent();
+      return showStart();
     },
     /** Called by the top bar while typing. */
     setQuery(text) {
@@ -267,7 +372,7 @@ export function createSearchPage(ctx, params = {}) {
     },
     getQuery: () => query,
     /** Moves the focus from the search field to the first result. */
-    focusResults: () => rows.focusFirst() || (recentRegistered && recent.length ? ctx.focus.focus(RECENT_ZONE, 0) : false),
+    focusResults: () => rows.focusFirst() || (genreRow ? ctx.focus.focus(GENRES_ZONE) : recentRegistered ? ctx.focus.focus(RECENT_ZONE, 0) : false),
     saveState: () => ({ query, focus: rows.savedFocus() }),
     restoreState(state) {
       if (state && state.query) {

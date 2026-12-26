@@ -1,14 +1,25 @@
-// Recent searches and the scrolling log of Diagnostics.
+// Start of the search page (genres, recent searches) and the scrolling log of Diagnostics.
 @use 'tokens' as *;
 
-.search-recent {
-  margin-top: -$page-top;
-  margin-left: 162px;
+.search-genres {
+  margin-bottom: 24px;
 
-  margin-left: calc(#{$topbar-external-margin} + #{$logo-size});
+  .chip {
+    flex: none;
+    margin-bottom: 0;
+    padding: 8px 24px;
+    border-radius: 24px;
+    white-space: nowrap;
+  }
+}
 
-  .list .row {
-    margin-bottom: 8px;
+// A recent search and, beside it, its bin.
+.search-recent-item {
+  display: flex;
+  margin-bottom: 8px;
+
+  .row {
+    margin: 0 20px 0 0;
     padding: 14px 24px;
   }
 }
