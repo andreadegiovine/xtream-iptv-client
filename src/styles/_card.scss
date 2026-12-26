@@ -1,6 +1,9 @@
 // Cards (posters, badges, focus) and the empty grid.
 @use 'tokens' as *;
 
+$title-line: 30px;
+$title-gap: 8px; // between the poster and the title
+
 .card {
   box-sizing: border-box;
   position: relative;
@@ -109,13 +112,33 @@
   }
 
   .card-title {
-    margin-top: 8px;
+    position: relative;
+    height: $title-line;
+    margin-top: $title-gap;
+    font-size: 1.5rem;
+    line-height: $title-line;
+  }
+
+  .card-title-text {
+    display: block;
     padding: 0 2px;
     overflow: hidden;
-    font-size: 1.5rem;
-    line-height: 30px;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  // With the focus a title that was cut takes the lines it needs, growing up over the poster (the card keeps its size). The background
+  // is only behind the lines over the poster: a title of one line looks the same.
+  &.focused .card-title-text {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2; // over the progress bar and the badges of the poster
+    padding-top: $title-gap;
+    background: linear-gradient($bg, $bg) top / 100% calc(100% - #{$title-line + $title-gap - 2px}) no-repeat; // 2px past the poster's edge: no seam
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   .card-meta {

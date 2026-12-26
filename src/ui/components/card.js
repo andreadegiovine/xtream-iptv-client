@@ -7,7 +7,6 @@ import { i18n, t } from '../../i18n/index.js';
 import { formatNumber } from '../../core/format.js';
 import { rotatePoster } from './imageRotator.js';
 import { entryTags } from '../streamLabel.js';
-import { setCutTip } from '../tooltip.js';
 
 let isAdultEntry = () => false;
 /** The app tells the cards which entries are adult content: their poster is never shown (a lock stands in for it). */
@@ -50,7 +49,8 @@ export function createCard(entry, type, meta = {}) {
   const favoriteBadge = h('div', { class: 'card-badge card-favorite' }, icon('heart'));
   const badges = h('div', { class: 'card-badges' }, ratingBadge, favoriteBadge); // top right: rating, then the heart under it
   const statusBadge = h('div', { class: 'card-badge card-status' });
-  const title = h('div', { class: 'card-title' });
+  const titleText = h('span', { class: 'card-title-text' }); // with the focus it grows over the poster to show a cut title whole (stylesheet)
+  const title = h('div', { class: 'card-title' }, titleText);
   const sub = h('div', { class: 'card-meta' });
   const bar = h('div', { class: 'card-progress' }, h('span'));
   const locked = Boolean(entry && isAdultEntry(entry));
@@ -60,7 +60,6 @@ export function createCard(entry, type, meta = {}) {
   else if (TYPE_ICON[type]) poster.appendChild(createPlaceholder({ icon: TYPE_ICON[type], className: 'media-type' }));
   poster.append(badges, statusBadge, bar);
   const el = h('div', { class: `card ${type}${meta.square ? ' square' : ''}` }, poster, title, sub); // `square`: the logo box of Live TV channels
-  setCutTip(el, '.card-title'); // the full title, when the card cuts it
   const state = { year: entry.year, versions: entryTags(entry), seasons: null, episodes: null, tag: '', subtitle: '', count: null, countLoading: false };
   let img = null;
   let rotation = null; // a collection card: its poster changes among the pictures of its titles
@@ -152,7 +151,7 @@ export function createCard(entry, type, meta = {}) {
   }
 
   function update(next = {}) {
-    if (next.title !== undefined) title.textContent = next.title;
+    if (next.title !== undefined) titleText.textContent = next.title;
     ['year', 'seasons', 'episodes', 'tag', 'subtitle'].forEach((key) => {
       if (next[key] !== undefined && next[key] !== null) state[key] = next[key];
     });

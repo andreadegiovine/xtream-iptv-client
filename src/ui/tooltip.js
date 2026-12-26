@@ -7,16 +7,12 @@
  * Checked after every key, pointer move and click and every focus change (refreshTips, called by the focus manager); while an element
  * with a tooltip holds the focus, also every POLL_MS: the box goes as soon as the element loses the focus, leaves the page or is hidden
  * (the player controls fading out), and its text follows the element (play / pause). Nothing is checked while the focus is on an element
- * without a tooltip: the check reads the layout, and doing it four times a second all the time weighed on the TV.
- *
- * A card has one only when its title is cut (`setCutTip`): the title is measured once, when the focus has rested on the card for TIP_DELAY,
- * and the periodic check runs only while the box is shown: going through the cards measures nothing.
+ * without a tooltip (a card): the check reads the layout, and doing it four times a second all the time weighed on the TV.
  */
 export const TIP_DELAY = 2000;
 const POLL_MS = 250;
 const GAP = 12; // between the element and the box
 const EDGE = 16; // the box never closer than this to the screen edges
-const CUT = 'data-tip-cut'; // selector, inside the element, of the text that is the tooltip when it does not fit
 
 /** Gives `el` a tooltip (`text` empty: none). `dir`: 'up' (default) or 'down'. Returns `el`. */
 export function setTip(el, text, dir = 'up') {
@@ -26,20 +22,6 @@ export function setTip(el, text, dir = 'up') {
   if (dir === 'down') el.setAttribute('data-tip-dir', 'down');
   else el.removeAttribute('data-tip-dir');
   return el;
-}
-
-/** Gives `el` a tooltip with the full text of its child `selector`, only when that text is cut (ellipsis). Returns `el`. */
-export function setCutTip(el, selector) {
-  el.setAttribute(CUT, selector);
-  return el;
-}
-
-/** The text of an element's tooltip now ('' : none). */
-function tipText(el) {
-  const text = el.getAttribute('data-tip');
-  if (text || !el.hasAttribute(CUT)) return text || '';
-  const node = el.querySelector(el.getAttribute(CUT));
-  return node && node.scrollWidth > node.clientWidth ? node.textContent : '';
 }
 
 /** Shown, and not faded out by an ancestor (the player controls): opacity under one half counts as hidden. */
@@ -71,8 +53,7 @@ let state = null;
 function pick() {
   // With the pointer, the element under it (the focus stays where the pointer last left it); with the keys, the focused one.
   if (document.body.classList.contains('pointer-mode')) return state.hovered && isShown(state.hovered) ? state.hovered : null;
-  const list = document.querySelectorAll(`.focused[data-tip], .focused[${CUT}]`);
-  if (list.length === 1 && list[0].hasAttribute(CUT)) return list[0]; // looked at when its time comes (check)
+  const list = document.querySelectorAll('.focused[data-tip]');
   for (let i = list.length - 1; i >= 0; i -= 1) {
     if (isShown(list[i])) return list[i];
   }
@@ -85,8 +66,9 @@ function hide() {
   state.box.classList.remove('shown');
 }
 
-function show(el, text) {
+function show(el) {
   const { box } = state;
+  const text = el.getAttribute('data-tip');
   if (box.textContent !== text) box.textContent = text;
   const pos = placeTip(el.getBoundingClientRect(), { width: box.offsetWidth, height: box.offsetHeight }, el.getAttribute('data-tip-dir'), { width: window.innerWidth, height: window.innerHeight });
   box.style.top = `${pos.top}px`;
@@ -98,11 +80,10 @@ function show(el, text) {
   }
 }
 
-/** The periodic check runs only while an element with a tooltip holds the focus (a card: only while its tooltip is shown). */
+/** The periodic check runs only while an element with a tooltip holds the focus. */
 function follow() {
-  const wanted = Boolean(state.el) && (state.shown || !state.el.hasAttribute(CUT));
-  if (wanted && !state.poll) state.poll = setInterval(tick, POLL_MS);
-  else if (!wanted && state.poll) {
+  if (state.el && !state.poll) state.poll = setInterval(tick, POLL_MS);
+  else if (!state.el && state.poll) {
     clearInterval(state.poll);
     state.poll = null;
   }
@@ -116,7 +97,7 @@ function tick() {
 
 function check() {
   // Quick way out: no focused element with a tooltip (and no pointer over one): nothing to read.
-  if (!state.el && !state.shown && !document.body.classList.contains('pointer-mode') && !document.querySelector(`.focused[data-tip], .focused[${CUT}]`)) return;
+  if (!state.el && !state.shown && !document.body.classList.contains('pointer-mode') && !document.querySelector('.focused[data-tip]')) return;
   const el = pick();
   if (el !== state.el) {
     state.el = el;
@@ -126,10 +107,11 @@ function check() {
     if (el) state.timer = setTimeout(tick, TIP_DELAY);
     return;
   }
-  if (!el || Date.now() - state.since < TIP_DELAY - 20) return; // nothing is shown yet
-  const text = tipText(el);
-  if (text && isShown(el)) show(el, text);
-  else hide();
+  if (!el || !el.getAttribute('data-tip') || !isShown(el)) {
+    hide();
+    return;
+  }
+  if (Date.now() - state.since >= TIP_DELAY - 20) show(el);
 }
 
 /** Looks again at once (the focus may have moved without a key: a page that took it). */
@@ -147,7 +129,7 @@ export function startTooltips() {
   state = { box, el: null, since: 0, shown: false, hovered: null, timer: null, poll: null };
   const soon = () => setTimeout(tick, 0);
   const over = (event) => {
-    const target = event.target && event.target.closest ? event.target.closest(`[data-tip], [${CUT}]`) : null;
+    const target = event.target && event.target.closest ? event.target.closest('[data-tip]') : null;
     if (target !== state.hovered) {
       state.hovered = target;
       soon();

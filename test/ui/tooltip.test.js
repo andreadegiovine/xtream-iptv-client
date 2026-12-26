@@ -1,4 +1,4 @@
-import { setTip, setCutTip, placeTip, startTooltips, refreshTips, TIP_DELAY } from '../../src/ui/tooltip.js';
+import { setTip, placeTip, startTooltips, refreshTips, TIP_DELAY } from '../../src/ui/tooltip.js';
 
 const view = { width: 1920, height: 1080 };
 
@@ -121,45 +121,5 @@ describe('tooltips without polling', () => {
     refreshTips();
     jest.advanceTimersByTime(TIP_DELAY + 300);
     expect(document.querySelector('.tooltip').classList.contains('shown')).toBe(true);
-  });
-
-  test('a card: its full title once the focus has rested on it, only when it is cut; nothing is measured before', () => {
-    const rect = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 500, left: 900, right: 1100, width: 200, height: 400 });
-    let width = 300;
-    const measured = jest.fn(() => width);
-    const make = (text) => {
-      const card = document.createElement('div');
-      const title = document.createElement('div');
-      title.className = 'card-title';
-      title.textContent = text;
-      Object.defineProperty(title, 'scrollWidth', { get: measured });
-      Object.defineProperty(title, 'clientWidth', { value: 200 });
-      card.appendChild(title);
-      document.body.appendChild(card);
-      return setCutTip(card, '.card-title');
-    };
-    const box = document.querySelector('.tooltip');
-    const long = make('A title that does not fit in the card');
-    const short = make('Short');
-    long.classList.add('focused');
-    document.dispatchEvent(new KeyboardEvent('keydown'));
-    jest.advanceTimersByTime(TIP_DELAY - 300);
-    document.dispatchEvent(new KeyboardEvent('keyup'));
-    jest.advanceTimersByTime(100);
-    expect(measured).not.toHaveBeenCalled();
-    expect(rect).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(300);
-    expect(box.classList.contains('shown')).toBe(true);
-    expect(box.textContent).toBe('A title that does not fit in the card');
-    long.classList.remove('focused');
-    short.classList.add('focused');
-    width = 200;
-    refreshTips();
-    jest.advanceTimersByTime(1);
-    expect(box.classList.contains('shown')).toBe(false);
-    measured.mockClear();
-    jest.advanceTimersByTime(60000);
-    expect(box.classList.contains('shown')).toBe(false);
-    expect(measured).toHaveBeenCalledTimes(1); // it fits: looked at once, no polling
   });
 });

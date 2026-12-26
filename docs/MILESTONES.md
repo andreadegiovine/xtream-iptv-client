@@ -1468,3 +1468,9 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - Titles with several versions show none there: each version has its own tags in the version list, as before.
 - Checked in the browser with the mock; tests updated.
 - Not verified on the TV.
+
+### Patch 245 — A cut title grows over the poster with the focus (no tooltip on the cards)
+- The tooltip of patch 243 on the cards is gone. When a card takes the focus and its title is cut, the title's box grows upwards over the poster, line by line, until the whole title is shown (it covers the progress bar meanwhile); without the focus it is one line again. The card keeps its size and nothing around it moves; a title that fits looks the same.
+- Stylesheet only (`.card-title-text`): no measure and no timer. Every card: films, series, episodes, channels, people, collections (in the guide the focus is on the programmes, which keep their tooltip).
+- Checked in the browser with the mock.
+- Not verified on the TV.

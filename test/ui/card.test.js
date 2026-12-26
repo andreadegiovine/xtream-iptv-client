@@ -80,3 +80,12 @@ test('what the only file of a film or series is beside the year; not with severa
   expect(metaOf({ name: 'Dark', members: [{ id: 1, tags: ['HD'] }] }, 'series')).toBe('2022 · HD');
   expect(metaOf({ name: 'Rai 1', year: null, members: [{ id: 1, tags: ['HD'] }] }, 'live')).toBe('');
 });
+
+test('the title is in a box of its own inside the title line (it grows over the poster with the focus); no tooltip', () => {
+  const card = createCard({ name: 'A long title', icon: '' }, 'movie');
+  expect(card.el.querySelector('.card-title > .card-title-text').textContent).toBe('A long title');
+  card.update({ title: 'Another' });
+  expect(card.el.querySelector('.card-title').textContent).toBe('Another');
+  expect(card.el.querySelectorAll('.card-title-text').length).toBe(1);
+  expect(card.el.hasAttribute('data-tip')).toBe(false);
+});
