@@ -1,18 +1,21 @@
-import { dbGet, dbGetAllKeys, dbPut, dbClear, dbDeleteMany, transactionDone } from '../core/idb.js';
+import { dbGet, dbGetAllKeys, dbGetAllRange, dbPut, dbPutMany, dbDeleteMany, requestToPromise, transactionDone } from '../core/idb.js';
 import { openProviderDb } from '../db/providerDb.js';
 import { XtreamClient } from './xtreamClient.js';
 import { createUnionClient } from './unionClient.js';
 import { createTmdbClient } from './tmdbClient.js';
 import { mergeGenres } from './genres.js';
+import { buildEntryGenreRows } from './grouping.js';
 import { openAppDb } from '../db/appDb.js';
 import { normalizeMeta, gridMeta, metaKey, META_TTL_MS, NOT_FOUND_TTL_MS } from './tmdbService.js';
 import { createPacer } from './pacer.js';
 import { DETAILS_AT_ONCE } from './backgroundLimits.js';
 import { knownDetails } from './detailsKnown.js';
 import { buildRatings } from './ratingBuild.js';
-import { peopleRecord, writePeopleRecords, entriesToAsk, runPeopleBackfill } from './peopleIndex.js';
+import { GENRES_SOURCE_KEY, tmdbOnlyType } from './genreSource.js';
+import { peopleRecord, writePeopleRecords, entriesToAsk, alternate, runPeopleBackfill } from './peopleIndex.js';
 
 const STORE = 'entry_genre_tmdb';
+const GENRE_TYPES = ['movie', 'series'];
 export const GENRE_BATCH = 60;
 export const MAX_PER_RUN = 3000;
 
@@ -54,7 +57,9 @@ async function writeBackfillGenres(db, results) {
 export const PROVIDER_MAX_FAILURES = 8;
 export const PROVIDER_CONCURRENCY = DETAILS_AT_ONCE;
 export async function runGenreBackfill({ db, xtream, tmdb, language, signal, gate = () => Promise.resolve(), emit = () => {}, limit = MAX_PER_RUN, pace = createPacer({ max: PROVIDER_CONCURRENCY, start: 2 }), concurrency = PROVIDER_CONCURRENCY }) {
-  if (await dbGet(db, 'meta', GENRES_SOURCE_KEY)) return 0; // TMDB's genres are the only ones: the provider is not asked
+  const source = await dbGet(db, 'meta', GENRES_SOURCE_KEY);
+  const types = GENRE_TYPES.filter((type) => !tmdbOnlyType(source, type)); // where TMDB's genres are the only ones the provider is not asked
+  if (!types.length) return 0;
   let total = 0;
   let failures = 0;
   let stopped = false;
@@ -97,33 +102,34 @@ export async function runGenreBackfill({ db, xtream, tmdb, language, signal, gat
   }
 
   // Entries without any genre (none from the provider list, none learned yet), newest first: read once per type, then asked by batches
-  // whose genres and people are saved in one transaction each.
+  // whose genres and people are saved in one transaction each. A film and a series in turn: with the films all first, the series of a
+  // large catalog had no genres for days (a run asks `limit` titles).
   const known = new Set((await dbGetAllKeys(db, STORE)).map((key) => key.slice(0, key.indexOf('|'))));
   let people = [];
-  for (const type of ['movie', 'series']) {
-    const list = await entriesToAsk(db, type, known, (e) => !(e.genres && e.genres.length));
-    for (let start = 0; start < list.length && total < limit && !stopped && !aborted(); start += GENRE_BATCH) {
-      await gate();
-      const batch = list.slice(start, start + GENRE_BATCH);
-      const results = [];
-      let next = 0;
-      const worker = async () => {
-        while (next < batch.length && total < limit && !stopped && !aborted()) {
-          const entry = batch[next];
-          next += 1;
-          await gate();
-          const found = await genresFor(entry);
-          if (found && found.retry) continue;
-          if (found && found.source === 'tmdb') await writeGenres(db, entry, found.names, 'tmdb'); // replaces the provider's: one by one
-          else results.push({ entry, names: found ? found.names : null, source: found ? found.source : 'none' });
-          total += 1;
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, worker));
-      await writeBackfillGenres(db, results);
-      await writePeopleRecords(db, people.splice(0)).catch(() => undefined);
-      emit({ event: 'progress', done: total });
-    }
+  const lists = [];
+  for (const type of types) lists.push(await entriesToAsk(db, type, known, (e) => !(e.genres && e.genres.length)));
+  const list = alternate(lists);
+  for (let start = 0; start < list.length && total < limit && !stopped && !aborted(); start += GENRE_BATCH) {
+    await gate();
+    const batch = list.slice(start, start + GENRE_BATCH);
+    const results = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < batch.length && total < limit && !stopped && !aborted()) {
+        const entry = batch[next];
+        next += 1;
+        await gate();
+        const found = await genresFor(entry);
+        if (found && found.retry) continue;
+        if (found && found.source === 'tmdb') await writeGenres(db, entry, found.names, 'tmdb'); // replaces the provider's: one by one
+        else results.push({ entry, names: found ? found.names : null, source: found ? found.source : 'none' });
+        total += 1;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, worker));
+    await writeBackfillGenres(db, results);
+    await writePeopleRecords(db, people.splice(0)).catch(() => undefined);
+    emit({ event: 'progress', done: total });
   }
   return total;
 }
@@ -204,19 +210,35 @@ export async function runTmdbDownload({ db, appDb, tmdb, language, signal, gate 
   return done;
 }
 
-/** Marker in the provider database: every title has been through TMDB, whose genres are now the only ones. */
-export const GENRES_SOURCE_KEY = 'genres:source';
-
 /**
- * TMDB's genres replace all the provider's: once every title has been through TMDB the provider's genres (the sync list and the ones
- * read from details) are removed, and a marker keeps them from being written or searched again until the next catalog sync.
+ * Every title has been through TMDB. Where TMDB covers a type (it gave genres to at least half of its titles) its genres replace all the
+ * provider's (the sync list and the ones read from details): they are removed, and the marker (`types`) keeps them from being written or
+ * searched again until the next catalog sync. A type TMDB hardly covers (many providers list the series without a TMDB id) keeps the
+ * provider's genres: they used to go too, and the series were left with none (nothing in the sidebar, "Genre:" found films only).
  */
 export async function markTmdbComplete(db, emit = () => {}) {
-  await dbClear(db, 'entry_genre');
-  const stale = (await dbGetAllKeys(db, STORE)).filter((key) => key.endsWith('|info'));
-  await dbDeleteMany(db, STORE, stale);
-  await dbPut(db, 'meta', { key: GENRES_SOURCE_KEY, source: 'tmdb' });
-  emit({ event: 'info', message: 'TMDB: its genres now replace the provider\'s' });
+  const learned = await dbGetAllKeys(db, STORE);
+  const covered = new Set(learned.filter((key) => key.endsWith('|tmdb')).map((key) => key.slice(0, key.indexOf('|'))));
+  const types = [];
+  for (const type of GENRE_TYPES) {
+    const ofType = Array.from(covered).filter((key) => key.startsWith(`${type}:`)).length;
+    const total = await requestToPromise(db.transaction('entries', 'readonly').objectStore('entries').index('byTypeAdded').count(IDBKeyRange.bound([type], [type, []])));
+    const rows = { index: 'byGenreAdded', range: IDBKeyRange.bound([type], [type, []]) };
+    const listed = await dbGetAllKeys(db, 'entry_genre', rows);
+    if (ofType > 0 && ofType * 2 >= total) {
+      types.push(type);
+      await dbDeleteMany(db, 'entry_genre', listed);
+      await dbDeleteMany(db, STORE, learned.filter((key) => key.startsWith(`${type}:`) && key.endsWith('|info')));
+    } else if (total && !listed.length) {
+      // Taken away by an earlier run (or an earlier version of the app): back from the entries.
+      const entries = await dbGetAllRange(db, 'entries', IDBKeyRange.bound(`${type}:`, `${type}:\uffff`));
+      await dbPutMany(db, 'entry_genre', buildEntryGenreRows(entries.filter((entry) => !covered.has(entry.key))));
+    }
+  }
+  await dbPut(db, 'meta', { key: GENRES_SOURCE_KEY, source: 'tmdb', types });
+  if (types.length) emit({ event: 'info', message: `TMDB: its genres now replace the provider's (${types.join(', ')})` });
+  const kept = GENRE_TYPES.filter((type) => types.indexOf(type) < 0);
+  if (kept.length) emit({ event: 'info', message: `TMDB: genres for less than half of the titles, the provider's stay (${kept.join(', ')})` });
 }
 
 /**

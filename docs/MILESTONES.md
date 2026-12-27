@@ -1495,3 +1495,11 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - Many titles rewound together: one write here, and Trakt told in the background (the series out of the history in one change, the playback progress read once); Trakt is not read again before that ends.
 - Checked in the browser with the mock.
 - Not verified on the TV.
+
+### Patch 249 — The series keep their genres when TMDB does not cover them
+- Reported on Android (any platform with a TMDB key): the page of a series names its genres, but the "TV series" sidebar has none and "Genre:Drama" finds films only. Once every title had been through TMDB the provider's genres were removed for films and series alike (patch 88): a provider that lists its series without a TMDB id left them with no genre at all. The title page still had them, from the details asked when it opens.
+- TMDB's genres now replace the provider's one type at a time, and only where TMDB gave genres to at least half of the titles (`markTmdbComplete`; the marker `genres:source` lists the `types`, see `genreSource.js`). The other type keeps the provider's genres. Catalogs that already lost them get them back at the next start, with no download.
+- Background searches of genres and people without TMDB: a film and a series in turn (`alternate`); the films used to go first, 3,000 titles a run. The details of titles listed without a TMDB id: the series before the films.
+- Search: the limit of results counts for each type; a text found in more than 600 titles could leave the series out. A sync stopped halfway also drops the search index read meanwhile; the search worker loads one index at a time.
+- Checked in the browser with the mock (series without a TMDB id, TMDB key set): patch 248 shows the reported fault, this build opened on the same data lists 18 genres for the series and finds them by genre. Tests: `test/services/seriesGenres.test.js`.
+- Not verified on the TV.

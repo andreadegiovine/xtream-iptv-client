@@ -9,6 +9,7 @@ import { loadProgrammeRows, searchProgrammeRows } from '../services/programmeSea
 let rows = [];
 let db = null;
 let loading = 0;
+let lastLoad = Promise.resolve(); // one load at a time: two writing the saved rows together mixed old and new ones
 let programmes = null; // { providerId, ready: Promise({ titles, rowOf }) }: the programme titles of the guide (see programmeSearch.js)
 
 /** The programme titles of the provider's guide, read once (again after 'programmes-forget'). */
@@ -29,6 +30,12 @@ self.onmessage = async function (event) {
   const message = event.data || {};
   if (message.op === 'load') {
     const mine = (loading += 1);
+    const before = lastLoad;
+    let ended;
+    lastLoad = new Promise((resolve) => {
+      ended = resolve;
+    });
+    await before;
     try {
       if (db) db.close();
       db = await openProviderDb(message.providerId);
@@ -46,6 +53,8 @@ self.onmessage = async function (event) {
       self.postMessage({ event: 'ready', token: message.token, count: next.length, cached, ms: Date.now() - started });
     } catch (err) {
       self.postMessage({ event: 'error', token: message.token, message: err && err.message });
+    } finally {
+      ended();
     }
   } else if (message.op === 'programmes-load') {
     try {

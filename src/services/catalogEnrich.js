@@ -30,7 +30,8 @@ export const MAX_FAILURES = 8;
 /** The entries are worked out again every this many titles learned (the grids improve while a long scan goes on). */
 export const REBUILD_EVERY = 1000;
 
-export const ENRICHABLE = [MediaType.MOVIE, MediaType.SERIES];
+/** The series first: far fewer than the films, they do not wait for the details of all of them. */
+export const ENRICHABLE = [MediaType.SERIES, MediaType.MOVIE];
 const STORE = 'enrich';
 const range = (type) => IDBKeyRange.bound(`${type}:`, `${type}:￿`);
 

@@ -5,7 +5,7 @@ import { clearDerived } from '../../services/derivedStore.js';
 import { removeUnifiedCatalog } from '../../services/catalogSync.js';
 import { DERIVED_STORES } from '../../services/dbSize.js';
 import { transactionDone, dbDelete } from '../../core/idb.js';
-import { GENRES_SOURCE_KEY } from '../../services/genreBackfill.js';
+import { GENRES_SOURCE_KEY } from '../../services/genreSource.js';
 import { h } from '../dom.js';
 import { createListRow, createRowValue } from '../atoms/listRow.js';
 import { createToggle, setToggle } from '../atoms/toggle.js';

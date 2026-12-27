@@ -702,6 +702,8 @@ async function boot() {
       });
       queueEpg(); // a provider added or changed: its guide after the rest
     }
+    // A sync stopped halfway wrote some lists all the same: an index read meanwhile (the films only, say) is not kept.
+    if (wasSyncing && !state.running && state.cancelled) ctx.catalogChanged();
     wasSyncing = state.running;
   });
 

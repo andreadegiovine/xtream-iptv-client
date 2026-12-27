@@ -77,6 +77,14 @@ export function entriesToAsk(db, type, skip, keep = () => true) {
   });
 }
 
+/** One element of each list in turn, until all are used: films and series are asked alike, none waits for the end of the others. */
+export function alternate(lists) {
+  const out = [];
+  const longest = Math.max(0, ...lists.map((list) => list.length));
+  for (let i = 0; i < longest; i += 1) lists.forEach((list) => i < list.length && out.push(list[i]));
+  return out;
+}
+
 /** The titles naming `name` in `role` ('cast' | 'director'): [{ key, type, added }]. */
 export async function titlesByName(db, role, name) {
   if (!db.objectStoreNames.contains(PEOPLE_STORE)) return [];
@@ -155,43 +163,41 @@ export async function runPeopleBackfill({ db, xtream, signal = null, gate = () =
   let stopped = false;
   const aborted = () => Boolean(signal && signal.aborted);
   const asked = new Set(await dbGetAllKeys(db, PEOPLE_STORE));
-  for (const type of ['movie', 'series']) {
-    const list = await entriesToAsk(db, type, asked);
-    for (let start = 0; start < list.length && total < limit && !stopped && !aborted(); start += BATCH) {
-      await gate();
-      const batch = list.slice(start, start + BATCH);
-      const records = [];
-      let next = 0;
-      const worker = async () => {
-        while (next < batch.length && total < limit && !stopped && !aborted()) {
-          const entry = batch[next];
-          next += 1;
-          await gate();
-          // Details the title details' run read already: their people, no request.
-          const known = await knownDetails(db, entry);
-          if (known) {
-            records.push(peopleRecord(entry, known));
-            total += 1;
-            continue;
-          }
-          try {
-            const raw = await pace.run(() => (type === 'series' ? xtream.getSeriesInfo(entry.defaultId) : xtream.getVodInfo(entry.defaultId)));
-            failures = 0;
-            records.push(peopleRecord(entry, raw && raw.info));
-            total += 1;
-          } catch (err) {
-            failures += 1;
-            if (failures >= MAX_FAILURES && !stopped) {
-              stopped = true;
-              emit({ event: 'info', level: 'warn', message: `People: the provider failed ${failures} times in a row (${(err && err.message) || err}), the search goes on at the next run` });
-            }
+  const list = alternate([await entriesToAsk(db, 'movie', asked), await entriesToAsk(db, 'series', asked)]);
+  for (let start = 0; start < list.length && total < limit && !stopped && !aborted(); start += BATCH) {
+    await gate();
+    const batch = list.slice(start, start + BATCH);
+    const records = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < batch.length && total < limit && !stopped && !aborted()) {
+        const entry = batch[next];
+        next += 1;
+        await gate();
+        // Details the title details' run read already: their people, no request.
+        const known = await knownDetails(db, entry);
+        if (known) {
+          records.push(peopleRecord(entry, known));
+          total += 1;
+          continue;
+        }
+        try {
+          const raw = await pace.run(() => (entry.type === 'series' ? xtream.getSeriesInfo(entry.defaultId) : xtream.getVodInfo(entry.defaultId)));
+          failures = 0;
+          records.push(peopleRecord(entry, raw && raw.info));
+          total += 1;
+        } catch (err) {
+          failures += 1;
+          if (failures >= MAX_FAILURES && !stopped) {
+            stopped = true;
+            emit({ event: 'info', level: 'warn', message: `People: the provider failed ${failures} times in a row (${(err && err.message) || err}), the search goes on at the next run` });
           }
         }
-      };
-      await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, worker));
-      await writePeopleRecords(db, records); // the batch in one transaction
-      emit({ event: 'progress', done: total });
-    }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, batch.length) }, worker));
+    await writePeopleRecords(db, records); // the batch in one transaction
+    emit({ event: 'progress', done: total });
   }
   return total;
 }

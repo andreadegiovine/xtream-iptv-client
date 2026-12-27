@@ -4,6 +4,7 @@ import { bumpGenresRev } from './derivedStore.js';
 import { listGenres, genreEntryKeys, genreCounts, countTitlesWithGenres } from './catalogQuery.js';
 import { removeRatings } from './ratingBuild.js';
 import { removePeople, countPeople } from './peopleIndex.js';
+import { GENRES_SOURCE_KEY } from './genreSource.js';
 /** The genre work on the main thread (no worker): its code is loaded only then. */
 const runGenreBackfillForProvider = (args) => import(/* webpackChunkName: "genres-local" */ './genreBackfill.js').then((m) => m.runGenreBackfillForProvider(args));
 import { createGate } from '../core/gate.js';
@@ -311,7 +312,7 @@ export function createGenreIndex({ active, syncLog = null, getTmdbKey = () => ''
       if (!current) return;
       const keys = await dbGetAllKeys(current.db, STORE);
       await dbDeleteMany(current.db, STORE, keys.filter((key) => key.endsWith('|tmdb')));
-      await dbDelete(current.db, 'meta', 'genres:source');
+      await dbDelete(current.db, 'meta', GENRES_SOURCE_KEY);
       // TMDB's genres had replaced the provider's list for those titles: the list comes back from the entries.
       const entries = await dbGetAll(current.db, 'entries');
       await dbPutMany(current.db, 'entry_genre', buildEntryGenreRows(entries.filter((entry) => entry.genres && entry.genres.length)));

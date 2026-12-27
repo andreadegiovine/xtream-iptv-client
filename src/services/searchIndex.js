@@ -22,9 +22,10 @@ export async function loadSearchRows(db, types) {
 
 /**
  * Every query word must appear in one of the entry's keys. Ranking: whole-title match, then title
- * starting with the query, then word-start matches, then the rest; newer first inside a rank.
+ * starting with the query, then word-start matches, then the rest; newer first inside a rank. `limit` counts all the results, or those
+ * of each type with `perType` (many films that match leave the series their place).
  */
-export function searchRows(rows, query, { limit = 40, types = null } = {}) {
+export function searchRows(rows, query, { limit = 40, types = null, perType = false } = {}) {
   const normalized = makeSearchKey(query);
   if (normalized.length < 2) return [];
   const words = normalized.split(' ');
@@ -43,7 +44,14 @@ export function searchRows(rows, query, { limit = 40, types = null } = {}) {
     if (best > 0) scored.push({ row, rank: best });
   }
   scored.sort((a, b) => b.rank - a.rank || b.row.added - a.row.added);
-  return scored.slice(0, limit).map((s) => s.row);
+  if (!perType) return scored.slice(0, limit).map((s) => s.row);
+  const taken = {};
+  return scored
+    .filter(({ row }) => {
+      taken[row.type] = (taken[row.type] || 0) + 1;
+      return taken[row.type] <= limit;
+    })
+    .map((s) => s.row);
 }
 
 /**

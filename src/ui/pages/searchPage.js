@@ -315,7 +315,7 @@ export function createSearchPage(ctx, params = {}) {
       // A kids profile: adult titles are never among the results.
       // The titles, the collections, the guide's programmes and the people are asked together.
       const [titles, collections, programmes, people] = await Promise.all([
-        ctx.search.search(query, { limit: PER_TYPE * 6 }),
+        ctx.search.search(query, { limit: PER_TYPE * 3, perType: true }) /* more than shown: some may be hidden */,
         ctx.collections ? matchingCollections(query) : [],
         matchingProgrammes(query).catch(() => []),
         matchingPeople(query).catch(() => []),

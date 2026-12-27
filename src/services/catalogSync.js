@@ -22,6 +22,7 @@ import { buildNetworks, annotateNetworkKeys, networkCounts } from './liveNetwork
 import { applyEnrichment } from './catalogEnrich.js';
 import { SYNC_ORDER, syncMetaKey as metaKey, getSyncMeta, getSyncStatus } from './syncMeta.js';
 import { readUnion, isMember, sourceLists, ownCategories } from './catalogUnion.js';
+import { GENRES_SOURCE_KEY, tmdbOnlyType } from './genreSource.js';
 import { ifMissing } from '../core/values.js';
 
 export const LIST_TTL_MS = 12 * 60 * 60 * 1000;
@@ -209,7 +210,7 @@ export async function writeEntries(db, type, all, { onBatch, groups = [], networ
   // The provider's genres are not written for titles that already have TMDB's (they replace them).
   const tmdbKeys = await dbGetAllKeys(db, 'entry_genre_tmdb', ranges.entry_genre_tmdb(type));
   const withTmdb = new Set(tmdbKeys.filter((key) => key.endsWith('|tmdb')).map((key) => key.slice(0, key.indexOf('|'))));
-  const tmdbOnly = Boolean(await dbGet(db, 'meta', 'genres:source')); // every title went through TMDB: the provider's genres are not kept
+  const tmdbOnly = tmdbOnlyType(await dbGet(db, 'meta', GENRES_SOURCE_KEY), type); // TMDB covers this type: the provider's genres are not kept
   changes += await replaceRowsChunked(db, 'entry_genre', type, entries, (batch) => (tmdbOnly ? [] : buildEntryGenreRows(withTmdb.size ? batch.filter((entry) => !withTmdb.has(entry.key)) : batch)), { full });
   // TMDB genres follow the metadata, not the sync: only forget the ones of titles that left the catalog.
   const present = new Set(entries.map((entry) => entry.key));
@@ -364,7 +365,7 @@ export async function syncType({
   all.length = 0;
   projected.length = 0;
   // New or changed titles have only the provider's genres until TMDB has been through them; an unchanged list keeps TMDB's.
-  if (itemChanges) await dbDelete(db, 'meta', 'genres:source');
+  if (itemChanges) await dbDelete(db, 'meta', GENRES_SOURCE_KEY);
   const entryChanges = member ? 0 : await writeEntries(db, type, entries, { groups, networks, full });
   if (report) await dbPut(db, 'meta', { key: NETWORK_REPORT_KEY, type, report });
   const entriesMs = now() - entriesStart;
