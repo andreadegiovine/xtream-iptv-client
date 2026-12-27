@@ -26,6 +26,7 @@ const GRID_ZONE = 'browseGrid';
 const GUIDE_ZONE = 'browseGuide';
 const HEAD_ZONE = 'browseHead';
 import { ageLabel } from '../ageLabel.js';
+import { clearContinue, clearFavorites } from '../clearLists.js';
 import { SIDEBAR_ICON, GENRE_SKELETONS, LIST_KINDS, CACHED_KINDS, columnsFor, PREFETCH_ROWS, DEFAULT_SCREEN_ROWS, BATCH_ROWS, firstKeptRow, wantedCount, createGrowingGridModel, sidebarItems, indexOfFilter, isGuideKind } from './browse/model.js';
 import { sidebarNavigation } from './templates.js';
 import { clearNode, dropNode } from '../lazyImage.js';
@@ -41,7 +42,9 @@ export function createBrowsePage(ctx, params = {}) {
   const sepA = h('span', { class: 'browse-sep', text: '·' });
   const pinBtn = createIconButton({ icon: 'pin', className: 'browse-fav browse-pin', tag: 'span' });
   const favBtn = createIconButton({ icon: 'heart', className: 'browse-fav', tag: 'span' });
-  const head = h('div', { class: 'browse-head sticky-head' }, titleEl, sepA, count, h('span', { class: 'browse-head-actions' }, pinBtn, favBtn));
+  const binBtn = createIconButton({ icon: 'remove', className: 'browse-fav danger', tag: 'span' });
+  const head = h('div', { class: 'browse-head sticky-head' }, titleEl, sepA, count, h('span', { class: 'browse-head-actions' }, pinBtn, favBtn, binBtn));
+  let binKind = null; // 'continue' | 'favorites' while its grid is on screen with something in it: the bin empties it
   let favState = null; // { active, onToggle, pinActive, onPin } while a category / genre is open
   function renderHead() {
     const hasCount = !!count.textContent;
@@ -55,6 +58,9 @@ export function createBrowsePage(ctx, params = {}) {
     setIconButtonLabel(pinBtn, canPin && favState.pinActive ? t('browse.unpin') : t('browse.pin'));
     if (!favState) favBtn.classList.remove('focused');
     if (!canPin) pinBtn.classList.remove('focused');
+    binBtn.style.display = binKind ? '' : 'none';
+    if (binKind) setIconButtonLabel(binBtn, t(`clear.${binKind}`));
+    else binBtn.classList.remove('focused');
   }
   renderHead();
   const catList = h('div', { class: 'browse-cats' });
@@ -81,7 +87,8 @@ export function createBrowsePage(ctx, params = {}) {
   let countsLoading = true;
   let items = []; // sidebar entries
   let catNodes = [];
-  let selected = 0; // index into `items` currently shown in the grid
+  let selected = 0; // index into `items` currently shown in the grid (-1: the section just emptied, gone from the sidebar)
+  let emptied = false;
   let list = null; // fully loaded entries for continue / favourites / genre views (read in memory as the grid grows)
   let hasMore = false;
   let total = 0; // titles of the view (the number in the head)
@@ -288,7 +295,7 @@ export function createBrowsePage(ctx, params = {}) {
     const keep = items[selected];
     items = sidebarItems({ type, hidden: userHidden, genres, epgGenres, epgGenresExpanded, categories, pinned: pinnedView(), networks, networksExpanded, expanded, expandedOthers, genresExpanded, genresLoading, scheduled: scheduledCount > 0, ratings, ratingsExpanded, labels: labels() });
     const same = keep ? items.findIndex((item) => item.kind === keep.kind && String(item.id) === String(keep.id)) : -1;
-    selected = same >= 0 ? same : 0;
+    selected = same >= 0 ? same : emptied ? -1 : 0;
     renderCategories();
     syncFavorite();
     if (focusKey !== undefined && ctx.focus.activeId === CATS_ZONE) {
@@ -320,6 +327,7 @@ export function createBrowsePage(ctx, params = {}) {
     const name = items[selected] ? items[selected].name : '';
     titleEl.textContent = name;
     count.textContent = entries.length ? formatNumber(Math.max(total, entries.length), i18n.getLocale()) : '';
+    binKind = entries.length && items[selected] && (items[selected].kind === 'continue' || items[selected].kind === 'favorites') ? items[selected].kind : null;
     renderHead();
     empty.style.display = entries.length ? 'none' : '';
   }
@@ -364,8 +372,31 @@ export function createBrowsePage(ctx, params = {}) {
     renderHead();
   }
 
-  /** Buttons of the head, left to right: pin and heart. */
-  const headButtons = () => (favState ? (favState.onPin ? [{ el: pinBtn, run: favState.onPin }] : []).concat([{ el: favBtn, run: favState.onToggle }]) : []);
+  /** The bin of "Continue watching" and "Favorites": the section is emptied, its entry leaves the sidebar and the page stays, with nothing in it. */
+  async function emptySection() {
+    const item = items[selected];
+    if (!item || item.kind !== binKind) return;
+    const { kind, name } = item;
+    const done = kind === 'continue' ? await clearContinue(ctx, { type }) : await clearFavorites(ctx, { type, entries: await loadList(item) });
+    if (!done || destroyed) return;
+    if (items[selected] && items[selected].kind === kind) {
+      loadToken += 1; // cards still being read are dropped
+      moreJob = null;
+      list = null;
+      entries = [];
+      hasMore = false;
+      total = 0;
+      selected = -1;
+      emptied = true;
+      renderGrid();
+      titleEl.textContent = name;
+    }
+    setUserCount(kind, 0); // the entry goes
+    ctx.focus.focus(CATS_ZONE, 0);
+  }
+
+  /** Buttons of the head, left to right: pin and heart, or the bin. */
+  const headButtons = () => (binKind ? [{ el: binBtn, run: () => emptySection().catch((err) => log.warn('Section not emptied', err && err.message)) }] : favState ? (favState.onPin ? [{ el: pinBtn, run: favState.onPin }] : []).concat([{ el: favBtn, run: favState.onToggle }]) : []);
 
   const headZone = new FocusZone({
     id: HEAD_ZONE,
@@ -518,6 +549,9 @@ export function createBrowsePage(ctx, params = {}) {
   async function loadView(focusIndex) {
     const token = (loadToken += 1);
     moreJob = null;
+    emptied = false;
+    binKind = null; // back with the cards, when the view is one it empties
+    renderHead();
     const item = items[selected] || items[0];
     if (isGuideKind(item.kind)) {
       await showGuide(typeof focusIndex === 'number');

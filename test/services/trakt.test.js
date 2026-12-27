@@ -572,3 +572,23 @@ describe('rewind of a whole series', () => {
   });
 });
 
+test('rewindAll: the series out of the history in one change, the playback progress read once', async () => {
+  const db = await appDb();
+  await kvSet(db, 'trakt.token', { accessToken: 'AT', refreshToken: 'RT', expiresAt: Date.now() + 90 * 24 * 3600 * 1000 });
+  const removed = [];
+  const client = {
+    enabled: true,
+    removeHistory: jest.fn(async () => ({ ok: true, status: 200, data: {} })),
+    playback: jest.fn(async () => ({ ok: true, data: [{ id: 7, type: 'episode', show: { ids: { tmdb: 9 } }, episode: { season: 1, number: 2 } }, { id: 8, type: 'movie', movie: { ids: { tmdb: 5 } } }, { id: 9, type: 'movie', movie: { ids: { tmdb: 6 } } }] })),
+    removePlayback: async (token, id) => {
+      removed.push(id);
+      return { ok: true, status: 204 };
+    },
+  };
+  const service = createTraktService({ db, client, wait: async () => {} });
+  expect(await service.rewindAll([{ entryKey: 'movie:t5', duration: 100, position: 40 }, { entryKey: 'series:t9' }, { entryKey: 'series:t10' }, { entryKey: 'movie:i3', duration: 100, position: 40 }])).toBe(true);
+  expect(client.removeHistory).toHaveBeenCalledTimes(1);
+  expect(client.removeHistory.mock.calls[0][1]).toEqual({ shows: [{ ids: { tmdb: 9 } }, { ids: { tmdb: 10 } }] });
+  expect(client.playback).toHaveBeenCalledTimes(1);
+  expect(removed.sort()).toEqual([7, 8]);
+});

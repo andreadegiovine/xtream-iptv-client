@@ -1487,3 +1487,11 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - The carousel can show something else than cards (`make`, `visible`); the rows of the results can go on reading (`more`).
 - Checked in the browser with the mock (3,000 films, 800 series), also back from a title opened far along a genre's row.
 - Not verified on the TV.
+
+### Patch 248 — Empty "Continue watching", the favourites and the recent searches
+- **Bin in the head of the grids** (at the right, where a category has its pin and heart): on "Continue watching" and "Favorites" of Movies, TV Series and Live TV, and on the favourites of Collections. It asks first, with the number of titles. "Continue watching": every title of that type is rewound, as with "Rewind" on its page (a film back to its start; of a series the episodes seen are forgotten too, and the dialog says so). "Favorites": all the ones of the grid go. The entry leaves the sidebar, the page stays with its title and "No content available...", the focus goes to the sidebar.
+- **Settings › Overview › Catalog:** three rows, "Recent searches", "Continue watching" and "Favorites", with their number for the whole catalog and a bin each.
+- What the catalog on screen does not carry (titles of another provider) or this profile does not see is not counted and not removed (`services/userLists.js`, `ui/clearLists.js`).
+- Many titles rewound together: one write here, and Trakt told in the background (the series out of the history in one change, the playback progress read once); Trakt is not read again before that ends.
+- Checked in the browser with the mock.
+- Not verified on the TV.

@@ -19,6 +19,7 @@ import { FocusZone } from '../focus/FocusManager.js';
 import { Dir, sidebarModel } from '../focus/models.js';
 import { LANGUAGE_OPTIONS, BUFFER_OPTIONS, SCREENSAVER_OPTIONS, SUGGESTION_SOURCE_OPTIONS, isEpgUrl } from '../../services/settings.js';
 import { ensureVisible } from '../scroll.js';
+import { clearContinue, clearFavorites, clearSearches } from '../clearLists.js';
 import { createSyncPanel, createTmdbPanel, createTraktPanel, createDevicePanel, createOperationsPanel } from '../components/syncPanel.js';
 import { log } from '../../core/logger.js';
 import { probeGuide } from '../../services/epgSync.js';
@@ -258,6 +259,13 @@ export function createSettingsPage(ctx) {
       rowOf(panel.epgButtons.remove, () => removeEpg(), 'left'),
     );
   }
+
+  // The user's lists: emptied at once, for the whole catalog.
+  const emptyRow = (name, clear) =>
+    rowOf(panel.listButtons[name], async () => {
+      if (await clear(ctx)) panel.refreshLists().catch(() => undefined);
+    });
+  catalogRows.push(emptyRow('searches', clearSearches), emptyRow('continue', clearContinue), emptyRow('favorites', clearFavorites));
 
   // TMDB table: metadata download and genre search.
   async function removeMetadata() {

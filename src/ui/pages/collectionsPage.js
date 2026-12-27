@@ -16,6 +16,7 @@ import { formatNumber } from '../../core/format.js';
 import { log } from '../../core/logger.js';
 import { sidebarNavigation } from './templates.js';
 import { clearNode } from '../lazyImage.js';
+import { clearFavorites } from '../clearLists.js';
 
 const CATS_ZONE = 'collectionsCategories';
 const GRID_ZONE = 'collectionsGrid';
@@ -51,7 +52,8 @@ export function createCollectionsPage(ctx, params = {}) {
   const count = h('span', { class: 'muted browse-count' });
   const sepA = h('span', { class: 'browse-sep', text: '·' });
   const pinBtn = createIconButton({ icon: 'pin', className: 'browse-fav browse-pin', tag: 'span' });
-  const head = h('div', { class: 'browse-head sticky-head' }, titleEl, sepA, count, h('span', { class: 'browse-head-actions' }, pinBtn));
+  const binBtn = createIconButton({ icon: 'remove', label: t('clear.favorites'), className: 'browse-fav danger', tag: 'span' }); // on the favourites
+  const head = h('div', { class: 'browse-head sticky-head' }, titleEl, sepA, count, h('span', { class: 'browse-head-actions' }, pinBtn, binBtn));
   const catList = h('div', { class: 'browse-cats' }, skeletonSidebar()); // placeholders until the collections are read
   const gridEl = h('div', { class: 'browse-grid movie' }, skeletonGridCards());
   const empty = createHint({ text: t('collections.empty'), className: 'browse-empty' });
@@ -66,7 +68,7 @@ export function createCollectionsPage(ctx, params = {}) {
   let genresExpanded = true;
   let items = [];
   let catNodes = [];
-  let selected = 0;
+  let selected = 0; // -1: the favourites just emptied, gone from the sidebar
   let shown = [];
   let cardNodes = [];
   let pinState = null; // { active, run } while a genre is open
@@ -109,7 +111,7 @@ export function createCollectionsPage(ctx, params = {}) {
     const keep = items[selected];
     items = collectionSidebarItems({ genres, pinned, genresExpanded, hasFavorites: collections.some((c) => favoriteIds.has(c.id)), labels: labels() });
     const same = keep ? items.findIndex((item) => item.kind === keep.kind && String(item.id) === String(keep.id)) : -1;
-    selected = same >= 0 ? same : 0;
+    selected = same >= 0 ? same : keep ? 0 : selected;
     renderCategories();
     syncPin();
     if (focusKind !== undefined && ctx.focus.activeId === CATS_ZONE) {
@@ -118,12 +120,16 @@ export function createCollectionsPage(ctx, params = {}) {
     }
   }
 
+  const canEmpty = () => Boolean(items[selected] && items[selected].kind === 'favorites' && shown.length);
+
   function renderHead() {
     sepA.style.display = count.textContent ? '' : 'none';
     pinBtn.style.display = pinState ? '' : 'none';
     pinBtn.classList.toggle('active', Boolean(pinState && pinState.active));
     setIconButtonLabel(pinBtn, pinState && pinState.active ? t('browse.unpin') : t('browse.pin'));
     if (!pinState) pinBtn.classList.remove('focused');
+    binBtn.style.display = canEmpty() ? '' : 'none';
+    if (!canEmpty()) binBtn.classList.remove('focused');
   }
 
   /** The pin in the head follows the open genre. */
@@ -163,6 +169,7 @@ export function createCollectionsPage(ctx, params = {}) {
     count.textContent = shown.length ? numberText(shown.length) : '';
     renderHead();
     empty.style.display = shown.length ? 'none' : '';
+    empty.textContent = t('collections.empty');
   }
 
   function showView() {
@@ -170,7 +177,23 @@ export function createCollectionsPage(ctx, params = {}) {
     renderGrid();
   }
 
-  const headButtons = () => (pinState ? [{ el: pinBtn, run: pinState.run }] : []);
+  /** The bin of the favourites: none is one any more, the entry leaves the sidebar and the page stays, with nothing in it. */
+  async function emptyFavorites() {
+    if (!(await clearFavorites(ctx, { type: 'collection', entries: shown.map(collectionCardEntry) })) || destroyed) return;
+    favoriteIds = new Set();
+    if (canEmpty()) {
+      const { name } = items[selected];
+      selected = -1;
+      shown = [];
+      renderGrid();
+      titleEl.textContent = name;
+      empty.textContent = t('common.empty');
+    }
+    rebuildSidebar();
+    ctx.focus.focus(CATS_ZONE, 0);
+  }
+
+  const headButtons = () => (canEmpty() ? [{ el: binBtn, run: () => emptyFavorites().catch((err) => log.warn('Favorites not emptied', err && err.message)) }] : pinState ? [{ el: pinBtn, run: pinState.run }] : []);
   const headZone = new FocusZone({
     id: HEAD_ZONE,
     nodes: () => headButtons().map((b) => b.el),

@@ -357,21 +357,32 @@ export function createTraktService({ db, client, now = Date.now, wait = sleep })
      * "Rewind": the point reached in a movie / episode (every episode of a series: `record` without `episodeKey`) removed from Trakt (its
      * playback progress), and the one waiting to be sent with it. Never throws. Resolves true when Trakt has no point for it any more.
      */
-    async clearProgress(record) {
+    clearProgress(record) {
+      return service.clearProgressAll([record]);
+    },
+    /** The same for several titles, reading the playback progress of the account once. */
+    async clearProgressAll(records) {
       try {
-        const wholeSeries = /^series:t\d+$/.test(record.entryKey || '') && !record.episodeKey;
-        const payload = wholeSeries ? null : progressPayload({ ...record, position: 1, duration: 2 }); // the same title / episode as a point would name
-        if ((!payload && !wholeSeries) || !(await service.isConnected())) return false;
+        const known = records
+          .map((record) => {
+            const wholeSeries = /^series:t\d+$/.test(record.entryKey || '') && !record.episodeKey;
+            return { record, wholeSeries, payload: wholeSeries ? null : progressPayload({ ...record, position: 1, duration: 2 }) }; // the same title / episode as a point would name
+          })
+          .filter((item) => item.wholeSeries || item.payload);
+        if (!known.length || !(await service.isConnected())) return false;
         const waiting = await kvGet(db, PROGRESS_KEY, {});
-        const kept = waiting[record.entryKey];
-        if (kept && (wholeSeries || JSON.stringify({ ...kept.payload, progress: 0 }) === JSON.stringify({ ...payload, progress: 0 }))) await forgetWaiting(record.entryKey, kept.savedAt);
+        for (const { record, wholeSeries, payload } of known) {
+          const kept = waiting[record.entryKey];
+          if (kept && (wholeSeries || JSON.stringify({ ...kept.payload, progress: 0 }) === JSON.stringify({ ...payload, progress: 0 }))) await forgetWaiting(record.entryKey, kept.savedAt);
+        }
         const access = await token();
         if (!access) return false;
         const list = await client.playback(access);
         if (!list.ok) return false;
         let ok = true;
-        for (const item of playbackMatches(list.data, record)) {
-          const res = await post(() => client.removePlayback(access, item.id));
+        const ids = new Set([].concat(...known.map(({ record }) => playbackMatches(list.data, record).map((item) => item.id))));
+        for (const id of ids) {
+          const res = await post(() => client.removePlayback(access, id));
           if (!res.ok && res.status !== 404) ok = false;
         }
         return ok;
@@ -379,6 +390,16 @@ export function createTraktService({ db, client, now = Date.now, wait = sleep })
         log.warn('Trakt rewind failed', err && err.message);
         return false;
       }
+    },
+    /** "Rewind" of several titles: the series out of the history in one change, then the points reached. Never throws. */
+    async rewindAll(records) {
+      const shows = records.map((record) => /^series:t(\d+)$/.exec(record.entryKey || '')).filter(Boolean);
+      try {
+        if (shows.length) await enqueue('remove', { shows: shows.map((match) => ({ ids: { tmdb: Number(match[1]) } })) });
+      } catch (err) {
+        log.warn('Trakt rewind failed', err && err.message);
+      }
+      return service.clearProgressAll(records);
     },
     /**
      * Sends watched records Trakt does not have yet, in bulk (movies, and the episodes of each show). Resolves with the keys Trakt took;
@@ -574,6 +595,7 @@ export function createWatchState({ store, trakt, nowMs = () => Date.now() }) {
   // Saves run one after the other, and every read waits for the ones already requested: a page that opens right
   // after the player (which saves while it closes) must see the progress that was just written.
   let pending = Promise.resolve();
+  let telling = Promise.resolve(); // several titles rewound: Trakt being told
   const queued = (job) => {
     const run = pending.then(job);
     pending = run.catch(() => undefined);
@@ -637,6 +659,19 @@ export function createWatchState({ store, trakt, nowMs = () => Date.now() }) {
         }
         return count;
       }),
+    /**
+     * "Rewind" of several titles (`records`: one per title, as in "Continue watching"): the films back to the start, the series forgotten.
+     * Resolves when it is done here; Trakt is told in the background (about a second per title), and not read again before that.
+     */
+    async rewindAll(providerId, records, now) {
+      const series = records.filter((record) => record.type === 'series').map((record) => record.entryKey);
+      const films = records.filter((record) => record.type !== 'series');
+      await queued(async () => {
+        if (films.length) await store.saveMany(films.map((record) => ({ ...record, position: 0 })), now);
+        if (series.length) await store.clearEntries(providerId, series);
+      });
+      if (trakt && trakt.rewindAll) telling = telling.then(() => trakt.rewindAll(films.concat(series.map((entryKey) => ({ entryKey }))))).catch(() => false);
+    },
     /** The point reached in a title (pause, close): told to Trakt, which keeps it as playback progress. Never throws. */
     reportProgress(record) {
       if (!trakt || !trakt.reportProgress) return Promise.resolve(false);
@@ -674,6 +709,7 @@ export function createWatchState({ store, trakt, nowMs = () => Date.now() }) {
     },
     async importFromTrakt({ signal = null } = {}) {
       if (!trakt) return 0;
+      await telling;
       await trakt.flush(); // what is waiting goes out first: Trakt must not look behind
       const state = await trakt.fetchState();
       importOk = Boolean(state);

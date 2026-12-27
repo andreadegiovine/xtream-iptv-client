@@ -1,4 +1,4 @@
-import { dbGet, dbPut, dbPutMany, dbGetAll, dbDelete } from '../core/idb.js';
+import { dbGet, dbPut, dbPutMany, dbGetAll, dbDelete, dbDeleteMany } from '../core/idb.js';
 
 export const WATCHED_RATIO = 0.9;
 export const STARTED_RATIO = 0.1;
@@ -85,12 +85,16 @@ export class WatchStore {
   }
 
   /** Forgets every record of one title (all its episodes). */
-  async clearEntry(providerId, entryKey) {
+  clearEntry(providerId, entryKey) {
+    return this.clearEntries(providerId, [entryKey]);
+  }
+
+  /** Forgets every record of several titles, in one go. */
+  async clearEntries(providerId, entryKeys) {
     await this.writes;
-    const base = watchKey(providerId, entryKey);
-    const all = await dbGetAll(this.db, 'watch');
-    const mine = all.filter((r) => r.key === base || r.key.indexOf(`${base}|`) === 0);
-    await Promise.all(mine.map((r) => dbDelete(this.db, 'watch', r.key)));
+    const bases = new Set(entryKeys.map((entryKey) => watchKey(providerId, entryKey)));
+    const mine = (await dbGetAll(this.db, 'watch')).filter((r) => bases.has(r.key.split('|')[0]));
+    if (mine.length) await dbDeleteMany(this.db, 'watch', mine.map((r) => r.key));
     return mine.length;
   }
 

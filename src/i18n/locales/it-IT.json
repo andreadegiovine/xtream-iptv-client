@@ -593,5 +593,13 @@
   "detail.retry": "Riprova",
   "detail.episodes": "Episodi",
   "search.recent": "Ultime ricerche",
-  "search.recentRemove": "Rimuovi la ricerca"
+  "search.recentRemove": "Rimuovi la ricerca",
+  "clear.continue": "Riavvolgi tutto",
+  "clear.continueConfirm": "Titoli da riavvolgere: {count}. Ripartiranno dall'inizio e spariranno da “Continua a guardare”.",
+  "clear.seriesNote": "Delle serie vengono dimenticati anche gli episodi già visti.",
+  "clear.traktNote": "Vale anche per il tuo account Trakt.",
+  "clear.favorites": "Rimuovi tutti i preferiti",
+  "clear.favoritesConfirm": "Contenuti da rimuovere dai preferiti: {count}.",
+  "clear.searches": "Rimuovi le ultime ricerche",
+  "clear.searchesConfirm": "Ricerche da rimuovere: {count}."
 }

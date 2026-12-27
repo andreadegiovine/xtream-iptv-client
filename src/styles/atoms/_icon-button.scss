@@ -35,4 +35,9 @@
     color: $bg;
   }
 
+  // A bin: red with the focus, as .btn.danger.
+  &.danger.focused {
+    background: $fail;
+    color: $text;
+  }
 }

@@ -93,6 +93,14 @@ export function createFavoritesService({ db, now = Date.now }) {
       await save(all);
       return index < 0;
     },
+    /** Takes several favourites out at once (their keys, as this provider shows them). Resolves with how many went. */
+    async removeKeys(providerId, keys) {
+      const all = await load();
+      const gone = new Set(keys);
+      cache = all.filter((item) => !(gone.has(item.entryKey) && mine(item, providerId)));
+      await save(cache);
+      return all.length - cache.length;
+    },
     /** A person or a production company (the person page): saved for every provider, by TMDB id or else by name. */
     hasPerson(target) {
       return this.has('', personKey(target));

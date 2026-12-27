@@ -9,6 +9,7 @@ import { MediaType } from '../../services/mediaType.js';
 import { formatNumber, formatDateTime, formatSeconds } from '../../core/format.js';
 import { collectDeviceInfo, formatBytes } from '../../services/deviceInfo.js';
 import { estimateStoresBytes, CATALOG_STORES, DERIVED_STORES } from '../../services/dbSize.js';
+import { countUserLists } from '../../services/userLists.js';
 import { clearNode } from '../lazyImage.js';
 
 const TYPES = [MediaType.MOVIE, MediaType.SERIES, MediaType.LIVE];
@@ -102,13 +103,29 @@ export function createSyncPanel(ctx) {
           renderEpg();
         })
       : Promise.resolve();
+  // What the user fills: recent searches, continue watching, favourites (all the catalog), each with its number and its bin.
+  const listRow = (name, label) => {
+    const button = createButton({ label, icon: 'remove', variant: 'danger', iconOnly: true, className: 'panel-button' });
+    return { button, ...createTableRow({ name, status: createTableStatus(), buttons: createRowButtons(button) }) };
+  };
+  const lists = {
+    searches: listRow(t('search.recent'), t('clear.searches')),
+    continue: listRow(t('home.continue'), t('clear.continue')),
+    favorites: listRow(t('nav.favorites'), t('clear.favorites')),
+  };
+  const refreshLists = () =>
+    countUserLists(ctx).then((found) =>
+      Object.keys(lists).forEach((key) => {
+        lists[key].status.textContent = formatNumber(found[key], i18n.getLocale());
+      }),
+    );
   let wasEpgRunning = false;
   let stopEpg = null;
   const { el: engineRow, status: engineStatus } = createTableRow({ name: t('home.engine'), status: createTableStatus() });
   const { el: timingRow, status: timingStatus } = createTableRow({ name: t('home.syncTiming'), status: createTableStatus() });
   const info = createHint({ className: 'sync-info' });
   const providerName = h('span', { class: 'panel-provider' });
-  const { el } = createPanel({ title: t('home.catalog'), titleExtra: providerName, rows: [counts.el, stateRow, epgRow, engineRow, timingRow], after: info });
+  const { el } = createPanel({ title: t('home.catalog'), titleExtra: providerName, rows: [counts.el, stateRow, epgRow, lists.searches.el, lists.continue.el, lists.favorites.el, engineRow, timingRow], after: info });
   let persisted = {};
   let providerId = null;
   let wasRunning = false;
@@ -149,6 +166,9 @@ export function createSyncPanel(ctx) {
     /** The guide row's buttons: { remove, refresh }. */
     epgButtons: { remove: epgButtons.remove, refresh: epgButtons.refresh },
     refreshEpg: () => refreshEpg(),
+    /** The bins of the user's lists: { searches, continue, favorites }. */
+    listButtons: { searches: lists.searches.button, continue: lists.continue.button, favorites: lists.favorites.button },
+    refreshLists: () => refreshLists(),
     /** (The unified catalog shows every type: kept for the callers.) */
     setTypes() {},
     /** Nickname of the active provider, next to the title. */
@@ -168,6 +188,7 @@ export function createSyncPanel(ctx) {
       epgMeta = null;
       renderEpg();
       refreshEpg().catch(() => undefined);
+      refreshLists().catch(() => undefined);
       return refreshPersisted();
     },
     mount() {
@@ -182,7 +203,10 @@ export function createSyncPanel(ctx) {
       wasRunning = ctx.catalog.getState().running;
       unsubscribe = ctx.catalog.onChange((state) => {
         render();
-        if (wasRunning && !state.running) refreshPersisted();
+        if (wasRunning && !state.running) {
+          refreshPersisted();
+          refreshLists().catch(() => undefined); // titles may have come or gone
+        }
         wasRunning = state.running;
       });
       render();

@@ -593,5 +593,13 @@
   "detail.retry": "Retry",
   "detail.episodes": "Episodes",
   "search.recent": "Recent searches",
-  "search.recentRemove": "Remove the search"
+  "search.recentRemove": "Remove the search",
+  "clear.continue": "Rewind all",
+  "clear.continueConfirm": "Titles to rewind: {count}. They go back to the start and leave “Continue watching”.",
+  "clear.seriesNote": "Of the series, the episodes already watched are forgotten too.",
+  "clear.traktNote": "This applies to your Trakt account as well.",
+  "clear.favorites": "Remove all the favorites",
+  "clear.favoritesConfirm": "Items to remove from the favorites: {count}.",
+  "clear.searches": "Remove the recent searches",
+  "clear.searchesConfirm": "Searches to remove: {count}."
 }
