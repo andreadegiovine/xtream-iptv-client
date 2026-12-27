@@ -1,9 +1,12 @@
-import { parseSearchPrefix, matchGenres, uniteGenres, createEntryReader } from '../../src/services/genreSearch.js';
+import { parseSearchPrefix, matchGenres, uniteGenres, matchRatings, uniteRatings, createEntryReader } from '../../src/services/genreSearch.js';
 
 test.each([
   ['Genere:Horror', { kind: 'genre', text: 'Horror' }],
   ['genre: science fiction ', { kind: 'genre', text: 'science fiction' }],
   ['Genere:', { kind: 'genre', text: '' }],
+  ['Classificazione:14+', { kind: 'rating', text: '14+' }],
+  ['rating: 18', { kind: 'rating', text: '18' }],
+  ['Classificazione 14', null],
   ['Genere Horror', null], // always with the colon
   ['Genere', null],
   ['Batman: Begins', null],
@@ -26,6 +29,20 @@ test('matchGenres: the named one, otherwise the words that start with the text',
   expect(names('fanta')).toEqual(['Fantascienza', 'Fantasy', 'Sci-fi & Fantasy']);
   expect(names('zione')).toEqual([]);
   expect(names('')).toEqual([]);
+});
+
+test('ratings: once each, youngest first; the age however it is written, otherwise the labels that start with the text', () => {
+  const ages = uniteRatings([{ age: 14 }, { age: 0 }, { age: 6 }], [{ age: 14 }, { age: 18 }, { age: 1 }]);
+  expect(ages).toEqual([0, 1, 6, 14, 18]);
+  const label = (age) => (age === 0 ? 'Per tutti' : `${age}+`);
+  const find = (text) => matchRatings(ages.filter((age) => age !== 1), text, label);
+  ['14', '14+', 'VM14', 'vm 14'].forEach((text) => expect(find(text)).toEqual([14]));
+  expect(find('per tutti')).toEqual([0]);
+  expect(find('per')).toEqual([0]);
+  expect(find('1')).toEqual([14, 18]);
+  expect(matchRatings(ages, '1', label)).toEqual([1]);
+  expect(find('99')).toEqual([]);
+  expect(find('')).toEqual([]);
 });
 
 test('createEntryReader: the titles a few at a time, the missing ones skipped', async () => {

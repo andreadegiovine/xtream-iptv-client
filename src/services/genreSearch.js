@@ -7,6 +7,8 @@ import { normalizeGenre } from './genres.js';
 const KINDS = new Map([
   ['genere', 'genre'],
   ['genre', 'genre'],
+  ['classificazione', 'rating'],
+  ['rating', 'rating'],
 ]);
 
 /** { kind, text } of a "Prefix:value" search; null for a normal one (also a title with a colon: "Batman: Begins"). */
@@ -29,6 +31,26 @@ export function matchGenres(genres, text) {
   if (!wanted) return [];
   const exact = genres.filter((g) => g.key === wanted.key);
   return exact.length ? exact : genres.filter((g) => `-${g.key}`.includes(`-${wanted.key}`));
+}
+
+/** The age ratings of several lists ([{ age }]: films, series), once each, youngest first. */
+export function uniteRatings(...lists) {
+  const ages = new Set();
+  lists.forEach((list) => list.forEach((r) => ages.add(r.age)));
+  return Array.from(ages).sort((a, b) => a - b);
+}
+
+/**
+ * The ages a text names: "14", "14+", "VM14" or the label of the rating (`label(age)`: "All ages"); otherwise those whose label starts
+ * with it (while it is being typed: "1", "all").
+ */
+export function matchRatings(ages, text, label) {
+  const wanted = String(text || '').trim().toLowerCase();
+  if (!wanted) return [];
+  const names = ages.map((age) => String(label(age)).toLowerCase());
+  const number = /^(?:vm\s*)?(\d+)\+?$/.exec(wanted);
+  const exact = ages.filter((age, i) => names[i] === wanted || (number && age === Number(number[1])));
+  return exact.length ? exact : ages.filter((age, i) => names[i].indexOf(wanted) === 0);
 }
 
 /**

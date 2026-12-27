@@ -1,8 +1,13 @@
-// Start of the search page (genres, recent searches) and the scrolling log of Diagnostics.
+// Start of the search page (genres, ratings, recent searches) and the scrolling log of Diagnostics.
 @use 'tokens' as *;
 
-.search-genres {
+// A row of chips under its title; an empty one (no genre, no rating) takes no room.
+.search-chips {
   margin-bottom: 24px;
+
+  &:empty {
+    margin-bottom: 0;
+  }
 
   .chip {
     flex: none;

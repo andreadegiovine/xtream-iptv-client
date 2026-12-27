@@ -15,7 +15,8 @@ import { SEARCH_BAR_ZONE } from '../components/topbar.js';
 import { createSkeletonCard } from '../components/card.js';
 import { collectionEntry } from '../../services/collections.js';
 import { getEntry, isHidden, hasHidden } from '../../services/catalogQuery.js';
-import { parseSearchPrefix, matchGenres, uniteGenres, createEntryReader } from '../../services/genreSearch.js';
+import { parseSearchPrefix, matchGenres, uniteGenres, matchRatings, uniteRatings, createEntryReader } from '../../services/genreSearch.js';
+import { ageLabel } from '../ageLabel.js';
 import { log } from '../../core/logger.js';
 import { formatClockTime } from '../../core/clock.js';
 import { FocusZone } from '../focus/FocusManager.js';
@@ -26,11 +27,12 @@ import { clearNode } from '../lazyImage.js';
 const PER_TYPE = 100; // results per type (the rows load their cards lazily)
 const RECENT_ZONE = 'searchRecent';
 const GENRES_ZONE = 'searchGenres';
-const GENRE_TYPES = ['movie', 'series'];
+const RATINGS_ZONE = 'searchRatings';
+const TITLE_TYPES = ['movie', 'series'];
 
 /**
- * Search page: the genres of the catalog and the last searches while nothing is typed, placeholders while a search runs, then the results as one carousel per type. The text field lives in the top bar:
- * it calls setQuery() while typing and focusResults() on Enter / Down. "Genre:Horror" (genreSearch.js) shows every film and series of a genre.
+ * Search page: the genres and the age ratings of the catalog and the last searches while nothing is typed, placeholders while a search runs, then the results as one carousel per type. The text field lives in the top bar:
+ * it calls setQuery() while typing and focusResults() on Enter / Down. "Genre:Horror" (genreSearch.js) shows every film and series of a genre, "Rating:14+" those of an age rating.
  */
 export function createSearchPage(ctx, params = {}) {
   const status = createHint({ className: 'search-status' });
@@ -128,16 +130,17 @@ export function createSearchPage(ctx, params = {}) {
   }
   const skeleton = h('div', { class: 'search-skeleton' }, createSkeletonLine({ className: 'title' }), h('div', { class: 'skeleton-row' }, [0, 1, 2, 3, 4, 5].map(() => createSkeletonCard())));
   skeleton.style.display = 'none';
-  // The start of the page (nothing typed): the genres as a row of chips, then the last searches, each with its bin.
-  const genresEl = h('div', { class: 'search-genres' });
+  // The start of the page (nothing typed): the genres and the age ratings as rows of chips, then the last searches, each with its bin.
+  const genresEl = h('div', { class: 'search-chips search-genres' });
+  const ratingsEl = h('div', { class: 'search-chips search-ratings' });
   const recentList = h('div', { class: 'list search-recent-list' });
   const recentEl = h('div', { class: 'search-recent' }, createHeading({ text: t('search.recent'), className: 'carousel-title' }), recentList);
-  const startEl = h('div', { class: 'search-start' }, genresEl, recentEl);
+  const startEl = h('div', { class: 'search-start' }, genresEl, ratingsEl, recentEl);
   startEl.style.display = 'none';
   let recentNodes = []; // for each search: its row, its bin
   let recent = [];
   let recentRegistered = false;
-  let genreRow = null; // the carousel of the genres, while it is shown
+  let chipRows = []; // the carousels of chips on screen (genres, ratings)
   let query = '';
   let token = 0;
   let destroyed = false;
@@ -148,7 +151,7 @@ export function createSearchPage(ctx, params = {}) {
     return false;
   }
 
-  /** Runs a search picked on the page (a recent one, a genre): its text goes in the field of the top bar. */
+  /** Runs a search picked on the page (a recent one, a genre, a rating): its text goes in the field of the top bar. */
   function pick(text) {
     if (ctx.setSearchText) ctx.setSearchText(text);
     if (ctx.searchHistory) ctx.searchHistory.add(text).catch(() => undefined);
@@ -173,13 +176,13 @@ export function createSearchPage(ctx, params = {}) {
     },
   });
 
-  /** The bin of a recent search: the focus stays on the bin that takes its place (the last one, then the genres or the field). */
+  /** The bin of a recent search: the focus stays on the bin that takes its place (the last one, then the chips above or the field). */
   async function removeRecent(text, index) {
     await ctx.searchHistory.remove(text);
     if (destroyed || !recentRegistered) return;
     renderRecent(await ctx.searchHistory.list().catch(() => []));
     if (recent.length) ctx.focus.focus(RECENT_ZONE, Math.min(index, recentNodes.length - 1));
-    else ctx.focus.focus(genreRow ? GENRES_ZONE : SEARCH_BAR_ZONE);
+    else ctx.focus.focus(chipRows.length ? chipRows[chipRows.length - 1].zone.id : SEARCH_BAR_ZONE);
   }
 
   function renderRecent(list) {
@@ -202,79 +205,95 @@ export function createSearchPage(ctx, params = {}) {
     }
   }
 
-  function clearGenres() {
-    if (genreRow) ctx.focus.unregister(GENRES_ZONE);
-    genreRow = null;
+  function clearChips() {
+    chipRows.forEach((row) => ctx.focus.unregister(row.zone.id));
+    chipRows = [];
     clearNode(genresEl);
+    clearNode(ratingsEl);
   }
 
-  function renderGenres(genres) {
-    clearGenres();
-    if (!genres.length) return;
-    genreRow = createCarousel({
-      id: GENRES_ZONE,
-      title: t('detail.genres'),
-      items: genres,
-      visible: genres.length, // chips are small: all of them at once
-      make: (genre) => ({ el: createChip({ text: genre.name, link: true }) }),
-      onOpen: (genre) => pick(`${t('favorites.genre')}:${genre.name}`),
-      revealTop: true,
+  /** A row of chips ([{ name }]) under its title: OK on one runs the search "prefix:name". */
+  function addChips(el, { id, title, prefix, items }) {
+    if (!items.length) return;
+    const row = createCarousel({
+      id,
+      title,
+      items,
+      visible: items.length, // chips are small: all of them at once
+      make: (item) => ({ el: createChip({ text: item.name, link: true }) }),
+      onOpen: (item) => pick(`${prefix}:${item.name}`),
+      revealTop: !chipRows.length,
       className: 'chips',
     });
-    genresEl.appendChild(genreRow.el);
-    ctx.focus.register(genreRow.zone);
+    el.appendChild(row.el);
+    ctx.focus.register(row.zone);
+    chipRows.push(row);
   }
 
   /** The genres of the films and series of the catalog, once each. */
   async function allGenres() {
     if (!ctx.genres) return [];
-    const lists = await Promise.all(GENRE_TYPES.map((type) => ctx.genres.list(type).catch(() => [])));
+    const lists = await Promise.all(TITLE_TYPES.map((type) => ctx.genres.list(type).catch(() => [])));
     if (!hasHidden()) return uniteGenres(...lists);
     // A kids profile: a genre whose titles are all hidden is not named.
-    const counts = await Promise.all(GENRE_TYPES.map((type) => ctx.genres.counts(type).catch(() => new Map())));
+    const counts = await Promise.all(TITLE_TYPES.map((type) => ctx.genres.counts(type).catch(() => new Map())));
     return uniteGenres(...lists.map((list, i) => list.filter((g) => counts[i].get(g.key))));
+  }
+
+  /** The age ratings of the films and series of the catalog (only what this profile may see), once each. */
+  async function allRatings() {
+    if (!ctx.ratings) return [];
+    return uniteRatings(...(await Promise.all(TITLE_TYPES.map((type) => ctx.ratings.list(type).catch(() => [])))));
   }
 
   function hideStart() {
     startEl.style.display = 'none';
-    clearGenres();
+    clearChips();
     if (recentRegistered) {
       ctx.focus.unregister(RECENT_ZONE);
       recentRegistered = false;
     }
   }
 
-  /** The start of the page: the genres and the last searches to pick from (nothing when there are none). */
+  /** The start of the page: the genres, the ratings and the last searches to pick from (nothing when there are none). */
   async function showStart() {
     const mine = (token += 1);
     rows.set([]);
     skeleton.style.display = 'none';
     status.textContent = '';
-    const [list, genres] = await Promise.all([ctx.searchHistory ? ctx.searchHistory.list().catch(() => []) : [], allGenres()]);
+    const [list, genres, ages] = await Promise.all([ctx.searchHistory ? ctx.searchHistory.list().catch(() => []) : [], allGenres(), allRatings()]);
     if (destroyed || mine !== token) return;
-    renderGenres(genres);
+    clearChips();
+    addChips(genresEl, { id: GENRES_ZONE, title: t('detail.genres'), prefix: t('favorites.genre'), items: genres });
+    addChips(ratingsEl, { id: RATINGS_ZONE, title: t('detail.certification'), prefix: t('detail.certification'), items: ages.map((age) => ({ name: ageLabel(age) })) });
     renderRecent(list);
-    startEl.style.display = genreRow || recent.length ? '' : 'none';
-    const zones = [genreRow && GENRES_ZONE, recent.length && RECENT_ZONE].filter(Boolean);
+    startEl.style.display = chipRows.length || recent.length ? '' : 'none';
+    const zones = chipRows.map((row) => row.zone.id).concat(recent.length ? [RECENT_ZONE] : []);
     if (!zones.length) return;
     if (ctx.linkSearchDown) ctx.linkSearchDown(zones[0]);
     // Up from the first zone: the field again, without opening the keyboard (OK on it opens it).
     ctx.focus.link(zones[0], 'up', SEARCH_BAR_ZONE);
-    if (zones[1]) {
-      ctx.focus.link(zones[0], 'down', zones[1]);
-      ctx.focus.link(zones[1], 'up', zones[0]);
+    for (let i = 1; i < zones.length; i += 1) {
+      ctx.focus.link(zones[i - 1], 'down', zones[i]);
+      ctx.focus.link(zones[i], 'up', zones[i - 1]);
     }
   }
 
-  /** Every film and series of the genres a text names, newest first: a row each, read while scrolling. */
-  async function genreResults(text) {
-    const matched = matchGenres(await allGenres(), text);
+  /** What a "Prefix:value" search looks in: `find(text)` the genres / ratings the text names, `keys(type, found)` the titles of one. */
+  const SPECIAL = {
+    genre: { find: async (text) => matchGenres(await allGenres(), text), keys: (type, genre) => ctx.genres.entryKeys(type, genre.key) },
+    rating: { find: async (text) => matchRatings(await allRatings(), text, ageLabel), keys: (type, age) => ctx.ratings.entryKeys(type, age) },
+  };
+
+  /** Every film and series of the genres (or ratings) a text names, newest first: a row each, read while scrolling. */
+  async function specialResults({ kind, text }) {
+    const matched = await SPECIAL[kind].find(text);
     const current = matched.length ? await ctx.active.get() : null;
     if (!current) return { found: [], more: null };
     const more = {};
     const lists = await Promise.all(
-      GENRE_TYPES.map(async (type) => {
-        const keys = await Promise.all(matched.map((g) => ctx.genres.entryKeys(type, g.key)));
+      TITLE_TYPES.map(async (type) => {
+        const keys = await Promise.all(matched.map((one) => SPECIAL[kind].keys(type, one)));
         const reader = createEntryReader(Array.from(new Set([].concat(...keys))), (key) => getEntry(current.db, key));
         more[type] = (count) => reader.next(count);
         return reader.next(VISIBLE_CARDS + AHEAD_CARDS);
@@ -304,12 +323,12 @@ export function createSearchPage(ctx, params = {}) {
     skeleton.style.display = '';
     running = true;
     try {
-      if (special && special.kind === 'genre') {
-        const byGenre = await genreResults(special.text);
+      if (special) {
+        const { found, more } = await specialResults(special);
         if (destroyed || mine !== token) return;
-        rows.set(byGenre.found, { more: byGenre.more });
+        rows.set(found, { more });
         skeleton.style.display = 'none';
-        status.textContent = byGenre.found.length ? '' : t('common.empty');
+        status.textContent = found.length ? '' : t('common.empty');
         return;
       }
       // A kids profile: adult titles are never among the results.
@@ -354,7 +373,7 @@ export function createSearchPage(ctx, params = {}) {
       status.textContent = '';
       skeleton.style.display = '';
     },
-    /** The field was emptied: the genres and the recent searches are back. */
+    /** The field was emptied: the genres, the ratings and the recent searches are back. */
     showRecent() {
       query = '';
       return showStart();
@@ -372,7 +391,7 @@ export function createSearchPage(ctx, params = {}) {
     },
     getQuery: () => query,
     /** Moves the focus from the search field to the first result. */
-    focusResults: () => rows.focusFirst() || (genreRow ? ctx.focus.focus(GENRES_ZONE) : recentRegistered ? ctx.focus.focus(RECENT_ZONE, 0) : false),
+    focusResults: () => rows.focusFirst() || (chipRows.length ? ctx.focus.focus(chipRows[0].zone.id) : recentRegistered ? ctx.focus.focus(RECENT_ZONE, 0) : false),
     saveState: () => ({ query, focus: rows.savedFocus() }),
     restoreState(state) {
       if (state && state.query) {

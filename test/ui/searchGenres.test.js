@@ -7,7 +7,7 @@ import { SEARCH_BAR_ZONE } from '../../src/ui/components/topbar.js';
 
 const wait = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function open({ history = ['dune', 'batman'], params = {}, films = 150 } = {}) {
+async function open({ history = ['dune', 'batman'], params = {}, films = 150, ratings = null } = {}) {
   const db = await openProviderDb(`search-genres-${Math.random()}`);
   const horror = Array.from({ length: films }, (_, i) => ({ key: `movie:i${i}`, type: 'movie', name: `Horror ${i}`, added: 1000 - i }));
   await dbPutMany(db, 'entries', horror.concat([{ key: 'series:i1', type: 'series', name: 'Horror Show', added: 5 }]));
@@ -19,6 +19,7 @@ async function open({ history = ['dune', 'batman'], params = {}, films = 150 } =
     active: { get: async () => ({ provider: { id: 'p' }, db }) },
     search: { search: jest.fn(async () => []) },
     genres: { list: async (type) => lists[type], entryKeys: async (type, key) => keys[type][key] || [], counts: async () => new Map() },
+    ...(ratings ? { ratings: { list: async (type) => Object.keys(ratings[type]).map((age) => ({ age: Number(age), count: 1 })), entryKeys: async (type, age) => ratings[type][age] || [] } } : {}),
     settings: { get: async () => ({}) },
     router: { push: jest.fn() },
     setSearchText: jest.fn(),
@@ -95,5 +96,27 @@ test('the bin takes a recent search out; the focus stays on the bins, then goes 
   await wait();
   expect(page.el.querySelector('.search-recent').style.display).toBe('none');
   expect(ctx.focus.activeId).toBe('searchGenres');
+  close();
+});
+
+test('the age ratings between the genres and the recent searches: one shows its films and series', async () => {
+  const { ctx, page, close } = await open({ ratings: { movie: { 0: ['movie:i1'], 14: ['movie:i2', 'movie:i3'] }, series: { 14: ['series:i1'] } } });
+  expect(texts(page, '.search-start .carousel-title')).toEqual(['Genres', 'Rating', 'Recent searches']);
+  expect(texts(page, '.search-ratings .chip')).toEqual(['All ages', '14+']);
+  page.focusResults();
+  ctx.focus.handle(Action.DOWN);
+  expect(ctx.focus.activeId).toBe('searchRatings');
+  ctx.focus.handle(Action.DOWN);
+  expect(ctx.focus.activeId).toBe('searchRecent');
+  ctx.focus.handle(Action.UP);
+  expect(ctx.focus.activeId).toBe('searchRatings');
+  ctx.focus.focus('searchRatings', 1);
+  ctx.focus.handle(Action.ENTER);
+  await wait(120);
+  expect(ctx.setSearchText).toHaveBeenCalledWith('Rating:14+');
+  expect(texts(page, '.typed-rows .card-title')).toEqual(['Horror 2', 'Horror 3', 'Horror Show']);
+  expect(ctx.search.search).not.toHaveBeenCalled();
+  await page.setQuery('Classificazione:all');
+  expect(texts(page, '.typed-rows .card-title')).toEqual(['Horror 1']);
   close();
 });

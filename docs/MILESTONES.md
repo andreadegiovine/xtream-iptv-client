@@ -1503,3 +1503,11 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - Search: the limit of results counts for each type; a text found in more than 600 titles could leave the series out. A sync stopped halfway also drops the search index read meanwhile; the search worker loads one index at a time.
 - Checked in the browser with the mock (series without a TMDB id, TMDB key set): patch 248 shows the reported fault, this build opened on the same data lists 18 genres for the series and finds them by genre. Tests: `test/services/seriesGenres.test.js`.
 - Not verified on the TV.
+
+### Patch 250 — Search page: search by age rating
+- The start of the search page has a "Rating" row between the genres and the recent searches: the age ratings of the films and series of the catalog as chips ("All ages", "6+", "14+"...), youngest first. OK on one searches "Rating:14+": every film and series with that rating, a row each, read while scrolling, as for the genres. It goes in the recent searches.
+- Typed by hand: the prefix is "Rating:" or "Classificazione:" (both in every language, always with the colon), then the age ("14", "14+", "VM14") or the label ("All ages").
+- The ratings are those of the sidebar's "Rating" group (from TMDB, `ratingIndex.js`): without a TMDB key there are none and the row is not shown. A kids profile finds only what it may see.
+- `services/genreSearch.js` (`matchRatings`, `uniteRatings`), `searchPage.js` (`SPECIAL`: one entry per kind of prefix search).
+- Checked in the browser with the mock.
+- Not verified on the TV.
