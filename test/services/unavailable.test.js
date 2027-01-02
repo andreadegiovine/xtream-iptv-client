@@ -3,7 +3,7 @@ import { openProviderDb } from '../../src/db/providerDb.js';
 import { writeEntries } from '../../src/services/catalogSync.js';
 import { buildEntries } from '../../src/services/grouping.js';
 import { dbGetAll } from '../../src/core/idb.js';
-import { markUnavailable, unavailableKeys, isEmptySeries, UNAVAILABLE_TTL_MS } from '../../src/services/unavailable.js';
+import { markUnavailable, unavailableKeys, isEmptySeries, servesNothing, UNAVAILABLE_TTL_MS } from '../../src/services/unavailable.js';
 
 const series = (id, genre = 'Dramma') => ({ key: `series:${id}`, type: 'series', id, name: `S ${id}`, categoryId: '1', added: 100 + id, tmdbId: null, ext: '', genre });
 
@@ -26,4 +26,17 @@ test('only a series whose details came back with no episode counts as not served
   expect(isEmptySeries({ type: 'series' }, { seasons: [{}], episodeCount: 3 })).toBe(false);
   expect(isEmptySeries({ type: 'series' }, {})).toBe(false); // details not read (network): nothing decided
   expect(isEmptySeries({ type: 'movie' }, { seasons: [], episodeCount: 0 })).toBe(false);
+});
+
+test('a series with several versions is not served only when none of them has episodes', async () => {
+  const entry = { type: 'series', members: [{ id: 1 }, { id: 2 }] };
+  const empty = { seasons: [], episodeCount: 0 };
+  const full = { seasons: [{}], episodeCount: 3 };
+  const ask = jest.fn(async () => full);
+  expect(await servesNothing(entry, full, 1, ask)).toBe(false);
+  expect(ask).not.toHaveBeenCalled();
+  expect(await servesNothing(entry, empty, 1, ask)).toBe(false);
+  expect(ask).toHaveBeenCalledWith(2);
+  expect(await servesNothing(entry, empty, 1, async () => empty)).toBe(true);
+  expect(await servesNothing(entry, empty, 1, async () => { throw new Error('down'); })).toBe(false);
 });

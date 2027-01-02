@@ -66,8 +66,9 @@ import { countEntries, getEntry, setHidden } from './services/catalogQuery.js';
 import { createKidsLimits, outOfRange, rangeOf } from './services/kidsLimits.js';
 import { createRatingIndex } from './services/ratingIndex.js';
 import { createAlignStore } from './services/subtitleAlign.js';
+import { createVersionStore } from './services/versionChoice.js';
 import { continueWatching } from './services/continueWatching.js';
-import { isEmptySeries, markUnavailable } from './services/unavailable.js';
+import { servesNothing, markUnavailable } from './services/unavailable.js';
 import { createGenreIndex } from './services/genreIndex.js';
 import { createGenreWorker } from './services/createGenreWorker.js';
 import { createTitleInfoWorker } from './services/createTitleInfoWorker.js';
@@ -285,6 +286,7 @@ async function boot() {
       return limits && (limits.before || limits.after || limits.minutes > 0) ? limits : null;
     },
   });
+  ctx.versions = createVersionStore(pdb); // the version chosen for a film or a series with several ones
   ctx.subtitleAlign = createAlignStore(pdb); // the alignments of downloaded subtitles, per video and file (player/subtitleAlign.js)
   ctx.parental = createParentalService({ db: pdb, appDb: db });
   setAdultCheck((entry) => ctx.parental.isAdult(entry));
@@ -944,7 +946,7 @@ async function boot() {
           if (rec.type !== 'series') continue;
           const entry = await getEntry(current.db, rec.entryKey);
           const info = entry ? await ctx.details.series(entry.defaultId).catch(() => null) : null;
-          if (!isEmptySeries(entry, info)) continue;
+          if (!(await servesNothing(entry, info, entry && entry.defaultId, (id) => ctx.details.series(id)))) continue;
           await markUnavailable(current.db, entry.key);
           removed += 1;
         }

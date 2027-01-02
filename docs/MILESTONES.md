@@ -1511,3 +1511,11 @@ Measured with the new `npm run perf:bg` (`scripts/mock-xtream/bgperf.js`, MOCK-T
 - `services/genreSearch.js` (`matchRatings`, `uniteRatings`), `searchPage.js` (`SPECIAL`: one entry per kind of prefix search).
 - Checked in the browser with the mock.
 - Not verified on the TV.
+
+### Patch 251 — The version chosen for a film or a series is kept
+- Title page, "Version": the choice is saved for the title when it is made (profile database, `version:<provider>|<title>`, `services/versionChoice.js`). The page opens on it again, from a card, "Continue watching" or back from the player, and Play starts it. It used to last only while the page was open. A version the provider no longer lists: the first one, as before. Channel groups are unchanged (their first version).
+- Series with several versions have the "Version" menu too: only the episodes of the first one could be played. Each version shows its own seasons and episodes; the choice is one for the whole series, so it holds for every episode. What was watched is shared between the versions, episode by episode.
+- A series leaves the catalog for having no episodes only when none of its versions has any (`servesNothing`).
+- Device sync: the choices go to the other TVs of the account (`kv:version:…`); a TV still on an older version of the app may take them back until it is updated.
+- Checked in the browser with the mock.
+- Not verified on the TV.

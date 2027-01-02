@@ -5,6 +5,7 @@ const entries = {
   'movie:1': { key: 'movie:1', type: 'movie', name: 'The Film', year: 2001, rating: 7.5, defaultId: 1, members: [{ id: 1 }], categoryIds: ['c1'] },
   'movie:2': { key: 'movie:2', type: 'movie', name: 'Pinocchio', tmdbId: 9, year: 2022, defaultId: 2, members: [{ id: 2, tags: ['4K', 'ITA'] }, { id: 3, tags: ['FHD'] }], categoryIds: ['c1'] },
   'movie:3': { key: 'movie:3', type: 'movie', name: 'Pinocchio', year: 2022, defaultId: 4, members: [{ id: 4, tags: ['4K', 'ITA'] }], categoryIds: ['c1'] },
+  'series:6': { key: 'series:6', type: 'series', name: 'Two Cuts', defaultId: 6, members: [{ id: 6, tags: ['ITA'] }, { id: 7, tags: ['4K'] }], categoryIds: ['c1'] },
   'series:5': { key: 'series:5', type: 'series', name: 'The Show', year: 2010, defaultId: 5, members: [{ id: 5 }], categoryIds: ['c1'] },
 };
 jest.mock('../../src/services/catalogQuery.js', () => ({
@@ -118,4 +119,76 @@ test('a film with a single file: what it is after the year, also when the title 
   expect(grouped.el.querySelector('.detail-version').textContent).toContain('4K ITA');
   grouped.destroy();
   grouped.el.remove();
+});
+
+/** The choices of versions, kept as the real store does. */
+function versionsStub() {
+  const saved = new Map();
+  return {
+    saved,
+    save: jest.fn(async (providerId, key, id) => void saved.set(`${providerId}|${key}`, id)),
+    memberOf: async (providerId, entry) => entry.members.find((m) => m.id === saved.get(`${providerId}|${entry.key}`)) || null,
+  };
+}
+const pickVersion = async (ctx, id) => {
+  ctx.dialogs.choose.mockImplementationOnce(async () => id);
+  ctx.focus.focus('detailVersion', 0);
+  ctx.focus.handle('enter');
+  await settle();
+};
+const close = (page) => {
+  page.destroy();
+  page.el.remove();
+};
+
+test('a film: the version chosen is kept; the page opened again is on it and plays it', async () => {
+  const ctx = makeCtx();
+  ctx.versions = versionsStub();
+  let page = mount(ctx, 'movie:2');
+  await settle();
+  expect(page.el.querySelector('.detail-version').textContent).toContain('4K ITA');
+  await pickVersion(ctx, 3);
+  expect(ctx.versions.save).toHaveBeenCalledWith('p1', 'movie:2', 3);
+  close(page);
+  page = mount(ctx, 'movie:2');
+  await settle();
+  expect(page.el.querySelector('.detail-version').textContent).toContain('#3 · FHD');
+  ctx.focus.focus('detailActions', 0);
+  ctx.focus.handle('enter');
+  await settle();
+  expect(ctx.pushed[0][1].playlist[0].id).toBe(3);
+  close(page);
+});
+
+test('a series with several versions: each has its episodes; the one chosen is kept for all of them', async () => {
+  const episodes = (id) => ({ seasons: [{ season: 1, episodes: [1, 2].map((n) => ({ id: id * 100 + n, season: 1, number: n, title: `V${id} E${n}`, ext: 'mkv' })) }], episodeCount: 2 });
+  const ctx = makeCtx({ series: async (id) => episodes(id) });
+  ctx.versions = versionsStub();
+  let page = mount(ctx, 'series:6');
+  await settle();
+  expect(page.el.querySelector('.card.episode').textContent).toContain('V6 E1');
+  await pickVersion(ctx, 7);
+  expect(page.el.querySelector('.card.episode').textContent).toContain('V7 E1');
+  close(page);
+  page = mount(ctx, 'series:6');
+  await settle();
+  expect(page.el.querySelector('.card.episode').textContent).toContain('V7 E1');
+  ctx.focus.focus('detailEpisodes', 1);
+  ctx.focus.handle('enter');
+  await settle();
+  expect(ctx.pushed[0][1]).toMatchObject({ index: 1, playlist: [{ id: 701 }, { id: 702 }] });
+  close(page);
+});
+
+test('a version chosen while the first one is still loading: its episodes stay when the late answer comes', async () => {
+  let late;
+  const one = (id) => ({ seasons: [{ season: 1, episodes: [{ id, season: 1, number: 1, title: `V${id}`, ext: 'mkv' }] }], episodeCount: 1 });
+  const ctx = makeCtx({ series: (id) => (id === 6 ? new Promise((resolve) => { late = () => resolve(one(6)); }) : Promise.resolve(one(7))) });
+  const page = mount(ctx, 'series:6');
+  await settle();
+  await pickVersion(ctx, 7);
+  late();
+  await settle();
+  expect(page.el.querySelector('.card.episode').textContent).toContain('V7');
+  close(page);
 });

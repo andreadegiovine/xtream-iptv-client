@@ -34,3 +34,17 @@ export async function markUnavailable(db, entryKey, now = Date.now()) {
 
 /** A series whose details came back without a single episode is no longer served. */
 export const isEmptySeries = (entry, info) => Boolean(entry && entry.type === 'series' && info && Array.isArray(info.seasons) && info.episodeCount === 0);
+
+/**
+ * True when no version of a series has episodes. `info`: the details of the version `askedId`; the others are asked (`ask(id)`) only when
+ * that one is empty. A version that does not answer counts as served: nothing is decided.
+ */
+export async function servesNothing(entry, info, askedId, ask) {
+  if (!isEmptySeries(entry, info)) return false;
+  for (const member of entry.members || []) {
+    if (member.id === askedId) continue;
+    const other = await Promise.resolve(ask(member.id)).catch(() => null);
+    if (!isEmptySeries(entry, other)) return false;
+  }
+  return true;
+}

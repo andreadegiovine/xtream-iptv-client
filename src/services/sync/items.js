@@ -3,6 +3,7 @@ import { kvGet, kvSet, kvDelete } from '../../db/kv.js';
 import { deleteProviderDb } from '../../db/providerDb.js';
 import { PROFILES_KEY, MAIN_ID, profileDbName } from '../profiles.js';
 import { PROVIDER_ACCESS_FIELDS } from '../providerTypes.js';
+import { VERSION_PREFIX } from '../versionChoice.js';
 
 /**
  * What the device sync carries, as "kinds": one per thing that changes on its own, so two TVs changing different things never overwrite
@@ -14,7 +15,8 @@ import { PROVIDER_ACCESS_FIELDS } from '../providerTypes.js';
  *   or playlist address, typed again on every TV; its categories shown / hidden are in g:settings)
  * Of each profile (<pid> "main": the app database; the others their own database):
  *   <pid>|w:<key> (watch state of a title / episode), <pid>|fav:<id> / pin:<id> / col:<id> (a favourite, a pinned entry, a collection),
- *   <pid>|kv:trakt.token, <pid>|kv:trakt.account, <pid>|kv:subAlign:... (subtitle alignments), <pid>|usage:<device> (minutes a kids
+ *   <pid>|kv:trakt.token, <pid>|kv:trakt.account, <pid>|kv:subAlign:... (subtitle alignments), <pid>|kv:version:... (the
+ *   version chosen for a film or series), <pid>|usage:<device> (minutes a kids
  *   profile watched today on that TV: the TVs add them up)
  * Never: the providers' connection data, the parental PIN and the profiles' PINs, the settings of the device, scheduled viewing,
  * catalogs, guides, caches, queues.
@@ -23,7 +25,7 @@ import { PROVIDER_ACCESS_FIELDS } from '../providerTypes.js';
 export const DEVICE_SETTINGS = ['textSize', 'screensaver', 'bufferSeconds'];
 const GLOBAL_KV = ['apiKeys', 'adultMarks', 'activeProviderId', 'alsoActiveProviderIds'];
 const PROFILE_KV = ['trakt.token', 'trakt.account'];
-const PROFILE_KV_PREFIX = ['subAlign:'];
+const PROFILE_KV_PREFIX = ['subAlign:', VERSION_PREFIX];
 const USAGE_KEY = 'kidsUsage';
 export const OTHER_USAGE_KEY = 'kidsUsage.others';
 

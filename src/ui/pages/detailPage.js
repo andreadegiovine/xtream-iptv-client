@@ -8,7 +8,7 @@ import { createMetaSeparator, createMetaRating, createMetaText, createMetaTmdb }
 import { streamLabel, sourceNames, entryTags } from '../streamLabel.js';
 import { decodeId, decodeCategory } from '../../services/catalogUnion.js';
 import { cssUrl } from '../cssUrl.js';
-import { isEmptySeries, markUnavailable } from '../../services/unavailable.js';
+import { servesNothing, markUnavailable } from '../../services/unavailable.js';
 import { t } from '../../i18n/index.js';
 import { createButton } from '../atoms/button.js';
 import { skeletonCarousel } from '../components/skeletons.js';
@@ -158,9 +158,35 @@ export function createDetailPage(ctx, params) {
       selected: selectedMember.id,
     });
     if (value === null || destroyed) return;
+    const changed = selectedMember.id !== value;
     selectedMember = entry.members.find((m) => m.id === value);
+    // Kept for the next time the page opens (films and series; a channel group starts from its own first version).
+    if (ctx.versions && entry.type !== 'live') ctx.versions.save(providerId, entry.key, value).catch((err) => log.warn('Version not saved', err && err.message));
     updateCategoryItems();
     fillText(); // the picture follows the version
+    if (entry.type === 'series' && changed) await loadVersion();
+    else build();
+  }
+
+  /** The episodes of the series version just chosen: its own seasons, on the one of the episode that plays next. */
+  async function loadVersion() {
+    const member = selectedMember;
+    detailsLoading = true;
+    if (info) info = { ...info, seasons: null, episodeCount: 0 }; // Play never starts an episode of the version left
+    seasonIndex = 0;
+    seasonChosen = false;
+    build();
+    let found;
+    try {
+      found = { ...(await fetchDetails()) };
+    } catch {
+      found = { failed: true }; // Retry asks again
+    }
+    if (destroyed || selectedMember !== member) return; // another version was chosen meanwhile
+    info = found;
+    detailsLoading = false;
+    followWatchState();
+    fillText();
     build();
   }
 
@@ -628,7 +654,7 @@ export function createDetailPage(ctx, params) {
 
     // Version dropdown, right under the subtitle and before the plot.
     clear(versionEl);
-    if ((entry.type === 'movie' || entry.isGroup) && entry.members.length > 1) {
+    if ((entry.type !== 'live' || entry.isGroup) && entry.members.length > 1) {
       const select = createSelectField({ id: 'detailVersion', label: '', text: `${streamLabel(selectedMember, names)} (${entry.members.length})`, onOpen: chooseStream });
       versionEl.appendChild(select.el);
       next.push({ id: 'detailVersion', zone: select.zone });
@@ -768,7 +794,8 @@ export function createDetailPage(ctx, params) {
    * a failure is never shown as "no episodes".
    */
   function fetchDetails() {
-    return withRetry('Details', () => (entry.type === 'series' ? ctx.details.series(entry.defaultId) : entry.type === 'movie' ? ctx.details.vod(entry.defaultId) : Promise.resolve({})));
+    const seriesId = selectedMember ? selectedMember.id : entry.defaultId; // each version of a series has its own episodes
+    return withRetry('Details', () => (entry.type === 'series' ? ctx.details.series(seriesId) : entry.type === 'movie' ? ctx.details.vod(entry.defaultId) : Promise.resolve({})));
   }
 
   /** A request to another site (the provider, TMDB) asked up to three times, 2.5 s then 5 s apart, while the page is open. */
@@ -793,11 +820,15 @@ export function createDetailPage(ctx, params) {
 
   /** Retry on the page: the details asked again, the episodes shown once they arrive. */
   async function retryDetails() {
+    const member = selectedMember;
     detailsLoading = true;
     build();
     try {
-      info = { ...(await fetchDetails()) };
+      const found = { ...(await fetchDetails()) };
+      if (selectedMember !== member) return; // another version was chosen meanwhile
+      info = found;
     } catch {
+      if (selectedMember !== member) return;
       info = { ...(info || {}), failed: true };
       ctx.notices.error(t('detail.episodesFailed'), { key: 'details' });
     }
@@ -813,11 +844,16 @@ export function createDetailPage(ctx, params) {
     db = current.db;
     entry = await getEntry(current.db, params.entryKey);
     if (!entry || destroyed) return;
-    selectedMember = entry.members.find((m) => m.id === entry.defaultId) || entry.members[0];
+    // The version chosen the last time, otherwise the default one.
+    const chosen = ctx.versions && entry.type !== 'live' && entry.members.length > 1 ? await ctx.versions.memberOf(providerId, entry).catch(() => null) : null;
+    if (destroyed) return;
+    selectedMember = chosen || entry.members.find((m) => m.id === entry.defaultId) || entry.members[0];
     // The provider's details start downloading at once; the local reads run side by side (they used to wait for each other).
     detailsLoading = entry.type === 'series' || entry.type === 'movie';
     metaLoading = Boolean(ctx.meta) && entry.type !== 'live';
     relatedLoading = Boolean(ctx.suggestions) && entry.type !== 'live';
+    const asked = selectedMember;
+    const sameVersion = () => entry.type !== 'series' || selectedMember === asked; // false: another one was chosen meanwhile (loadVersion)
     const detailsJob = fetchDetails();
     detailsJob.catch(() => undefined); // handled below, where it is awaited
     const isLive = entry.type === 'live';
@@ -848,20 +884,23 @@ export function createDetailPage(ctx, params) {
 
     // Slow parts arrive later and refresh the page in place.
     try {
-      info = { ...(await detailsJob) };
+      const found = { ...(await detailsJob) };
+      if (sameVersion()) info = found;
       // The people the provider names (the person page without TMDB): kept for this title at once.
-      if (db && (entry.type === 'movie' || entry.type === 'series')) writePeople(db, entry, info).catch(() => undefined);
+      if (db && (entry.type === 'movie' || entry.type === 'series')) writePeople(db, entry, found).catch(() => undefined);
     } catch (err) {
       log.warn('Details failed', err && err.message);
-      info = { ...(info || {}), failed: true }; // not "no episodes": the provider did not answer (Retry asks again)
+      if (sameVersion()) info = { ...(info || {}), failed: true }; // not "no episodes": the provider did not answer (Retry asks again)
     }
-    detailsLoading = false;
+    if (sameVersion()) detailsLoading = false;
     if (destroyed) return;
     el.classList.remove('loading');
-    if (isEmptySeries(entry, info)) {
-      // The provider lists the series but serves no episode: it leaves the catalog (grids, search, continue watching).
-      markUnavailable(db, entry.key)
-        .then(() => {
+    if (sameVersion()) {
+      // The provider lists the series but serves no episode, in any version: it leaves the catalog (grids, search, continue watching).
+      servesNothing(entry, info, asked && asked.id, (id) => ctx.details.series(id))
+        .then((nothing) => nothing && markUnavailable(db, entry.key).then(() => true))
+        .then((removed) => {
+          if (!removed) return;
           log.info(`Series without episodes taken out of the catalog: ${entry.key}`);
           ctx.catalogChanged();
           ctx.notices.info(t('detail.unavailable'), { key: 'unavailable' });
